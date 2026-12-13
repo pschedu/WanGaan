@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>雲間中文 - 張老師文章上架小幫手</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts 圓體字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- 載入 Mammoth.js 在瀏覽器端直接提取 Word (.docx) 文字內容 -->
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+
+  <style>
+    html, body {
+      color-scheme: light !important;
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      background-color: #FFFDF5 !important;
+      background-image:
+        radial-gradient(circle, #FDE68A 2.2px, transparent 2.4px),
+        radial-gradient(circle, #A7F3D0 2.2px, transparent 2.4px) !important;
+      background-size: 40px 40px;
+      background-position: 0 0, 20px 20px;
+    }
+
+    .cute-btn {
+      transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 5px 0 rgba(74, 59, 50, 0.15);
+    }
+    .cute-btn:active:not(:disabled) {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 rgba(74, 59, 50, 0.15);
+    }
+    .cute-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .cute-card {
+      background: #FFFFFF;
+      border: 3px solid #F3E8D2;
+      border-radius: 28px;
+      box-shadow: 0 8px 20px rgba(234, 179, 8, 0.08);
+    }
+
+    .magic-glow-border {
+      box-shadow: 0 8px 25px rgba(168, 85, 247, 0.12), 0 0 0 2px rgba(216, 180, 254, 0.4);
+    }
+
+    .dropzone-active {
+      border-color: #9333EA !important;
+      background-color: #FAF5FF !important;
+      transform: scale(1.01);
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16 relative overflow-x-hidden bg-[#FFFDF5]">
+
+  <!-- 頂部標題列 -->
+  <header class="max-w-4xl mx-auto pt-6 px-4">
+    <div class="cute-card magic-glow-border p-4 sm:p-5 border-purple-200 bg-gradient-to-r from-amber-50 via-white to-purple-50 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-purple-100 to-amber-100 border-3 border-purple-300 shadow-md overflow-hidden flex items-center justify-center flex-shrink-0">
+          <img id="headerTeacherImg" src="" alt="張老師頭像" class="w-full h-full object-contain" />
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl sm:text-3xl font-black bg-gradient-to-r from-purple-900 via-amber-800 to-rose-700 bg-clip-text text-transparent">
+              張老師文章上架小幫手
+            </h1>
+            <span id="connectionStatusBadge" class="bg-amber-200 text-amber-950 text-xs font-black px-3 py-1 rounded-full">
+              ⚪ 尚未設定資料庫連線
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm font-bold text-amber-800 mt-1">
+            支援一次拖曳多份 Word / PDF / 圖片，自動按分類上架到「文章百寶箱」
+          </p>
+        </div>
+      </div>
+
+      <!-- 右側：離線模擬開關 -->
+      <div class="flex flex-wrap items-center gap-2 ml-auto sm:ml-0">
+        <button
+          type="button"
+          id="btnSimMode"
+          onclick="toggleSimulationMode()"
+          class="cute-btn bg-purple-100 hover:bg-purple-200 text-purple-950 border-2 border-purple-300 font-black px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-1.5"
+        >
+          <span>🧪</span>
+          <span id="simModeLabel">試用離線模擬模式</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 系統提示橫幅 -->
+    <div id="toastBanner" class="hidden mt-3 bg-sky-100 border-2 border-sky-300 text-sky-900 px-4 py-3 rounded-2xl font-bold flex items-center justify-between shadow-sm">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">💡</span>
+        <span id="toastMessage">提示訊息</span>
+      </div>
+      <button type="button" onclick="hideToast()" class="text-sky-700 hover:text-sky-950 font-black px-2 py-1 rounded-lg">✕</button>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 mt-6 space-y-6">
+
+    <!-- 區塊 1：資料庫連線設定（可折疊） -->
+    <section class="cute-card p-5 border-amber-200 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-full bg-amber-400 text-amber-950 font-black text-base flex items-center justify-center">🔑</span>
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-amber-950">資料庫連線設定（只需設定一次，瀏覽器會自動記住）</h2>
+          </div>
+        </div>
+        <button
+          type="button"
+          id="btnToggleConfig"
+          onclick="toggleConfigPanel()"
+          class="cute-btn bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-300 font-black px-3.5 py-1.5 rounded-xl text-xs sm:text-sm"
+        >
+          收起設定 ▲
+        </button>
+      </div>
+
+      <div id="configPanelBody" class="space-y-4 pt-2 border-t-2 border-amber-100">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-black text-stone-700 mb-1">GitHub 擁有者（Owner）</label>
+            <input type="text" id="cfgOwner" placeholder="例如：zhang-teacher" class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 border-2 border-amber-200 focus:border-purple-400 focus:bg-white font-bold text-sm outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-black text-stone-700 mb-1">倉庫名稱（Repo）</label>
+            <input type="text" id="cfgRepo" placeholder="例如：cloud-chinese" class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 border-2 border-amber-200 focus:border-purple-400 focus:bg-white font-bold text-sm outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-black text-stone-700 mb-1">分支名稱（Branch）</label>
+            <input type="text" id="cfgBranch" value="main" placeholder="main" class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 border-2 border-amber-200 focus:border-purple-400 focus:bg-white font-bold text-sm outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-black text-stone-700 mb-1">GitHub Access Token（Fine-grained Token，需勾選 Contents: Read and write）</label>
+          <input type="password" id="cfgToken" placeholder="貼上 github_pat_... 或 ghp_... 通行碼" class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 border-2 border-amber-200 focus:border-purple-400 focus:bg-white font-bold text-sm outline-none" />
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-stone-700 cursor-pointer">
+            <input type="checkbox" id="cfgBackupDocx" checked class="w-4 h-4 accent-purple-600 rounded" />
+            <span>同時將原始 Word 檔（.docx）備份至倉庫 <code>word-archive/</code> 資料夾</span>
+          </label>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onclick="clearSavedConfig()"
+              class="cute-btn bg-stone-100 hover:bg-stone-200 text-stone-700 border-2 border-stone-300 font-black px-3.5 py-2 rounded-xl text-xs sm:text-sm"
+            >
+              清除連線資料
+            </button>
+            <button
+              type="button"
+              onclick="saveAndTestConnection()"
+              class="cute-btn bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow"
+            >
+              🔌 儲存設定並連線測試
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 2：選擇分類、年級與二合一拖曳上傳區 -->
+    <section class="cute-card magic-glow-border p-5 sm:p-6 border-purple-200 space-y-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-full bg-purple-500 text-white font-black text-xl flex items-center justify-center shadow">1</span>
+        <div>
+          <h2 class="text-xl sm:text-2xl font-black text-purple-950">選擇分類並拖曳檔案（支援 Word / PDF / 圖片）</h2>
+          <p class="text-xs sm:text-sm font-bold text-purple-800">可一次框選幾十個檔案直接拖曳進下方區域，系統會自動以檔名命名標題</p>
+        </div>
+      </div>
+
+      <!-- 步驟 A：選擇目標分類 -->
+      <div>
+        <p class="text-xs font-black text-stone-600 mb-2">步驟 A：選擇這批資料的預設分類（加入清單後仍可逐篇調整）</p>
+        <div id="batchCategoryGroup" class="flex flex-wrap items-center gap-2">
+          <button type="button" data-cat="textbook" onclick="selectBatchCategory('textbook')" class="batch-cat-btn cute-btn bg-rose-500 text-white border-2 border-rose-600 font-black py-2 px-4 rounded-2xl text-sm flex items-center gap-1.5">
+            <span>📚</span><span>課文</span>
+          </button>
+          <button type="button" data-cat="story" onclick="selectBatchCategory('story')" class="batch-cat-btn cute-btn bg-white hover:bg-amber-100 text-amber-950 border-2 border-amber-300 font-black py-2 px-4 rounded-2xl text-sm flex items-center gap-1.5">
+            <span>🦊</span><span>成語寓言</span>
+          </button>
+          <button type="button" data-cat="prose" onclick="selectBatchCategory('prose')" class="batch-cat-btn cute-btn bg-white hover:bg-emerald-100 text-emerald-950 border-2 border-emerald-300 font-black py-2 px-4 rounded-2xl text-sm flex items-center gap-1.5">
+            <span>🌸</span><span>優美短文</span>
+          </button>
+          <button type="button" data-cat="classic" onclick="selectBatchCategory('classic')" class="batch-cat-btn cute-btn bg-white hover:bg-purple-100 text-purple-950 border-2 border-purple-300 font-black py-2 px-4 rounded-2xl text-sm flex items-center gap-1.5">
+            <span>📜</span><span>古詩經典</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟 B：一至六年級預設標籤（僅在分類為「課文」時顯示） -->
+      <div id="batchGradeWrapper">
+        <p class="text-xs font-black text-stone-600 mb-2">步驟 B：選擇「課文」的預設年級</p>
+        <div id="batchGradeGroup" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+          <button type="button" data-grade="1" onclick="selectBatchGrade('1')" class="batch-grade-btn cute-btn bg-gradient-to-b from-rose-500 to-rose-600 text-white border-2 border-rose-700 ring-2 ring-rose-300 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5">
+            <span class="text-lg">🌱</span><span>一年級</span>
+          </button>
+          <button type="button" data-grade="2" onclick="selectBatchGrade('2')" class="batch-grade-btn cute-btn bg-gradient-to-b from-amber-100 to-amber-200 text-amber-950 border-2 border-amber-300 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5">
+            <span class="text-lg">🌻</span><span>二年級</span>
+          </button>
+          <button type="button" data-grade="3" onclick="selectBatchGrade('3')" class="batch-grade-btn cute-btn bg-gradient-to-b from-emerald-100 to-emerald-200 text-emerald-950 border-2 border-emerald-300 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5">
+            <span class="text-lg">🍀</span><span>三年級</span>
+          </button>
+          <button type="button" data-grade="4" onclick="selectBatchGrade('4')" class="batch-grade-btn cute-btn bg-gradient-to-b from-sky-100 to-sky-200 text-sky-950 border-2 border-sky-300 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5">
+            <span class="text-lg">🐬</span><span>四年級</span>
+          </button>
+          <button type="button" data-grade="5" onclick="selectBatchGrade('5')" class="batch-grade-btn cute-btn bg-gradient-to-b from-purple-100 to-purple-200 text-purple-950 border-2 border-purple-300 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5">
+            <span class="text-lg">🦄</span><span>五年級</span>
+          </button>
+          <button type="button" data-grade="6" onclick="selectBatchGrade('6')" class="batch-grade-btn cute-btn bg-gradient-to-b from-orange-100 to-orange-200 text-orange-950 border-2 border-orange-300 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5">
+            <span class="text-lg">🚀</span><span>六年級</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 二合一拖曳與點擊上傳區 -->
+      <div
+        id="wordDropZone"
+        onclick="document.getElementById('wordFileInput').click()"
+        class="border-3 border-dashed border-purple-300 hover:border-purple-500 bg-purple-50/40 hover:bg-purple-50/80 rounded-3xl p-7 text-center cursor-pointer transition-all space-y-2"
+      >
+        <div class="text-4xl">📂📄📑🖼️</div>
+        <p class="text-lg sm:text-xl font-black text-purple-950">點擊此處選擇檔案，或直接把 Word / PDF / 圖片拖曳進來</p>
+        <p class="text-xs sm:text-sm font-bold text-purple-800">
+          支援一次多選（Word 自動提取純文字；PDF 與圖片自動上傳至倉庫 <code>media/</code> 資料夾）
+        </p>
+        <input type="file" id="wordFileInput" accept=".docx,.pdf,image/*" multiple class="hidden" onchange="handleFilesSelected(this.files)" />
+      </div>
+    </section>
+
+    <!-- 區塊 3：待上架文章預覽與確認清單 -->
+    <section id="pendingQueueSection" class="hidden cute-card magic-glow-border p-5 sm:p-6 border-emerald-300 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-full bg-emerald-500 text-white font-black text-xl flex items-center justify-center shadow">2</span>
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black text-emerald-950">待上架文章確認清單（<span id="pendingCountBadge">0</span> 份）</h2>
+            <p class="text-xs sm:text-sm font-bold text-emerald-800">可修改每篇的標題、分類、年級或點「預覽／微調」檢查內容，確認無誤後按一鍵上架</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onclick="clearPendingQueue()"
+          class="cute-btn bg-rose-100 hover:bg-rose-200 text-rose-900 border-2 border-rose-300 font-black px-3.5 py-2 rounded-xl text-xs sm:text-sm"
+        >
+          清空清單
+        </button>
+      </div>
+
+      <div id="pendingItemsList" class="space-y-3"></div>
+
+      <div class="pt-2">
+        <button
+          type="button"
+          id="btnPublishAll"
+          onclick="publishPendingToGitHub()"
+          class="w-full cute-btn bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-600 hover:to-teal-600 text-white border-2 border-emerald-700 font-black py-4 px-6 rounded-2xl text-lg sm:text-xl flex items-center justify-center gap-2.5 shadow-lg"
+        >
+          <span>🚀</span>
+          <span id="publishBtnLabel">一鍵批量上架到文章百寶箱</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 區塊 4：線上資料庫現有文章管理（可依分類篩選、搜尋、修改或刪除） -->
+    <section class="cute-card p-5 sm:p-6 border-stone-200 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-full bg-sky-500 text-white font-black text-base flex items-center justify-center">📚</span>
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-stone-900">線上文章庫管理（共 <span id="existingCountBadge">0</span> 篇）</h2>
+            <p class="text-xs font-bold text-stone-600">可隨時修改分類、年級、標題或刪除不需要的文章（編輯後按確認修改即會自動同步至資料庫）</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="btnSaveExistingChanges"
+            onclick="saveExistingLibraryChanges()"
+            class="hidden cute-btn bg-amber-400 hover:bg-amber-500 text-amber-950 border-2 border-amber-600 font-black px-3.5 py-2 rounded-xl text-xs sm:text-sm"
+          >
+            💾 儲存線上變更
+          </button>
+          <button
+            type="button"
+            onclick="fetchExistingArticlesFromGitHub()"
+            class="cute-btn bg-sky-100 hover:bg-sky-200 text-sky-950 border-2 border-sky-300 font-black px-3.5 py-2 rounded-xl text-xs sm:text-sm"
+          >
+            🔄 重新載入線上文章庫
+          </button>
+        </div>
+      </div>
+
+      <!-- 線上文章庫篩選列 -->
+      <div class="flex flex-wrap items-center gap-2 bg-stone-50 p-3 rounded-2xl border border-stone-200">
+        <select id="libFilterCat" onchange="renderExistingArticlesList()" class="bg-white border-2 border-stone-200 rounded-xl px-3 py-1.5 font-black text-xs sm:text-sm text-stone-800 outline-none">
+          <option value="all">全部分類</option>
+          <option value="textbook">📚 課文</option>
+          <option value="story">🦊 成語寓言</option>
+          <option value="prose">🌸 優美短文</option>
+          <option value="classic">📜 古詩經典</option>
+        </select>
+        <input
+          type="text"
+          id="libSearchInput"
+          oninput="renderExistingArticlesList()"
+          placeholder="搜尋線上文章標題..."
+          class="flex-1 min-w-[160px] bg-white border-2 border-stone-200 focus:border-purple-400 rounded-xl px-3 py-1.5 font-bold text-xs sm:text-sm text-stone-800 outline-none"
+        />
+      </div>
+
+      <div id="existingArticlesList" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+        <p class="text-sm font-bold text-stone-500 text-center py-6">請先完成上方資料庫連線設定，或開啟「試用離線模擬模式」檢視操作流程。</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 內容預覽與微調彈窗 -->
+  <div id="editContentModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border-4 border-purple-300 rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between gap-2 border-b-2 border-purple-100 pb-3">
+        <h3 class="text-xl font-black text-purple-950">✏️ 預覽與微調內容</h3>
+        <button type="button" onclick="closeEditModal()" class="w-9 h-9 rounded-full bg-purple-100 hover:bg-purple-200 text-purple-950 font-black flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs font-black text-stone-700 mb-1">文章分類</label>
+          <select id="modalEditCat" onchange="onModalCategoryChanged(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-amber-50 border-2 border-amber-200 font-black text-sm outline-none">
+            <option value="textbook">📚 課文</option>
+            <option value="story">🦊 成語寓言</option>
+            <option value="prose">🌸 優美短文</option>
+            <option value="classic">📜 古詩經典</option>
+          </select>
+        </div>
+        <div id="modalEditGradeBox">
+          <label class="block text-xs font-black text-stone-700 mb-1">所屬年級（課文專用）</label>
+          <select id="modalEditGrade" class="w-full px-3 py-2.5 rounded-xl bg-amber-50 border-2 border-amber-200 font-black text-sm outline-none">
+            <option value="1">🌱 一年級</option>
+            <option value="2">🌻 二年級</option>
+            <option value="3">🍀 三年級</option>
+            <option value="4">🐬 四年級</option>
+            <option value="5">🦄 五年級</option>
+            <option value="6">🚀 六年級</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-black text-stone-700 mb-1">文章標題（按鈕顯示名稱）</label>
+          <input type="text" id="modalEditTitle" class="w-full px-3 py-2.5 rounded-xl bg-amber-50 border-2 border-amber-200 font-black text-sm outline-none" />
+        </div>
+      </div>
+
+      <div id="modalTextAreaWrapper">
+        <label class="block text-xs font-black text-stone-700 mb-1">文章內文（段落之間請空一行）</label>
+        <textarea id="modalEditBody" rows="9" class="w-full p-3.5 rounded-2xl bg-amber-50/50 border-2 border-amber-200 focus:border-purple-400 focus:bg-white font-medium text-base leading-relaxed outline-none"></textarea>
+      </div>
+
+      <div id="modalMediaPreviewWrapper" class="hidden bg-stone-50 p-4 rounded-2xl border-2 border-stone-200 text-center space-y-2">
+        <p id="modalMediaInfoText" class="text-sm font-black text-stone-800"></p>
+        <img id="modalMediaImgPreview" src="" alt="圖片預覽" class="hidden max-h-64 mx-auto rounded-xl border border-stone-300 object-contain" />
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeEditModal()" class="cute-btn bg-stone-100 hover:bg-stone-200 text-stone-800 font-black px-5 py-2.5 rounded-xl text-sm">取消</button>
+        <button type="button" id="btnSaveModalEdits" onclick="saveModalEdits()" class="cute-btn bg-gradient-to-r from-purple-500 to-indigo-500 text-white font-black px-6 py-2.5 rounded-xl text-sm">✅ 確認修改</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORY_META = {
+      textbook: { label: '課文', icon: '📚', badgeCls: 'bg-sky-100 text-sky-900 border-sky-300', activeBtn: 'bg-rose-500 text-white border-rose-600' },
+      story: { label: '成語寓言', icon: '🦊', badgeCls: 'bg-amber-100 text-amber-900 border-amber-300', activeBtn: 'bg-amber-500 text-white border-amber-600' },
+      prose: { label: '優美短文', icon: '🌸', badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-300', activeBtn: 'bg-emerald-500 text-white border-emerald-600' },
+      classic: { label: '古詩經典', icon: '📜', badgeCls: 'bg-purple-100 text-purple-900 border-purple-300', activeBtn: 'bg-purple-500 text-white border-purple-600' }
+    };
+
+    const GRADE_META = {
+      '1': { label: '一年級', icon: '🌱', active: 'from-rose-500 to-rose-600 text-white border-rose-700 ring-2 ring-rose-300', idle: 'from-rose-100 to-rose-200 text-rose-950 border-rose-300' },
+      '2': { label: '二年級', icon: '🌻', active: 'from-amber-500 to-amber-600 text-white border-amber-700 ring-2 ring-amber-300', idle: 'from-amber-100 to-amber-200 text-amber-950 border-amber-300' },
+      '3': { label: '三年級', icon: '🍀', active: 'from-emerald-500 to-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-300', idle: 'from-emerald-100 to-emerald-200 text-emerald-950 border-emerald-300' },
+      '4': { label: '四年級', icon: '🐬', active: 'from-sky-500 to-sky-600 text-white border-sky-700 ring-2 ring-sky-300', idle: 'from-sky-100 to-sky-200 text-sky-950 border-sky-300' },
+      '5': { label: '五年級', icon: '🦄', active: 'from-purple-500 to-purple-600 text-white border-purple-700 ring-2 ring-purple-300', idle: 'from-purple-100 to-purple-200 text-purple-950 border-purple-300' },
+      '6': { label: '六年級', icon: '🚀', active: 'from-orange-500 to-orange-600 text-white border-orange-700 ring-2 ring-orange-300', idle: 'from-orange-100 to-orange-200 text-orange-950 border-orange-300' }
+    };
+
+    const STORAGE_CFG_KEY = 'cloud_chinese_github_uploader_cfg_v1';
+
+    const uploaderState = {
+      isSimMode: false,
+      isConnected: false,
+      configCollapsed: false,
+      selectedBatchCategory: 'textbook',
+      selectedBatchGrade: '1',
+      pendingItems: [],
+      existingArticles: [],
+      existingIndexSha: null,
+      existingDirty: false,
+      editingTarget: null
+    };
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function base64ToUtf8(b64) {
+      const clean = String(b64 || '').replace(/\s/g, '');
+      const bin = atob(clean);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let bin = '';
+      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const msgEl = document.getElementById('toastMessage');
+      if (!banner || !msgEl) return;
+      msgEl.textContent = msg;
+      banner.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 5000);
+    }
+
+    function hideToast() {
+      const banner = document.getElementById('toastBanner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function createTeacherIllustrationDataURL() {
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+          <defs>
+            <linearGradient id="hairGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#4A332A"/><stop offset="100%" stop-color="#35221B"/>
+            </linearGradient>
+            <linearGradient id="sweaterGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#223E6B"/><stop offset="100%" stop-color="#172B4D"/>
+            </linearGradient>
+          </defs>
+          <path d="M92 98 C56 128, 46 188, 36 232 C28 265, 52 288, 92 292 L228 292 C268 288, 292 265, 284 232 C274 188, 264 128, 228 98 Z" fill="url(#hairGrad)" stroke="#231510" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M88 292 C90 236, 108 196, 134 186 L186 186 C212 196, 230 236, 232 292 Z" fill="url(#sweaterGrad)" stroke="#101E36" stroke-width="4.5" stroke-linejoin="round"/>
+          <rect x="142" y="164" width="36" height="28" rx="10" fill="#FFE7DC" stroke="#231510" stroke-width="3.5"/>
+          <path d="M114 182 C114 168, 206 168, 206 182 L212 214 C212 232, 108 232, 108 214 Z" fill="#274678" stroke="#101E36" stroke-width="4.2" stroke-linejoin="round"/>
+          <circle cx="106" cy="132" r="13" fill="#FFE7DC" stroke="#231510" stroke-width="3.8"/>
+          <circle cx="214" cy="132" r="13" fill="#FFE7DC" stroke="#231510" stroke-width="3.8"/>
+          <path d="M107 104 C107 70, 213 70, 213 104 C213 148, 194 174, 160 174 C126 174, 107 148, 107 104 Z" fill="#FFF0E8" stroke="#231510" stroke-width="4"/>
+          <path d="M123 106 Q134 102 144 106" fill="none" stroke="#2D1E18" stroke-width="5.5" stroke-linecap="round"/>
+          <path d="M176 106 Q186 102 197 106" fill="none" stroke="#2D1E18" stroke-width="5.5" stroke-linecap="round"/>
+          <ellipse cx="135" cy="124" rx="7" ry="12" fill="#231510"/>
+          <ellipse cx="185" cy="124" rx="7" ry="12" fill="#231510"/>
+          <circle cx="122" cy="142" r="13" fill="#F9A8A0" opacity="0.72"/>
+          <circle cx="198" cy="142" r="13" fill="#F9A8A0" opacity="0.72"/>
+          <path d="M159 131 L155 139 L160 142" fill="none" stroke="#231510" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M151 153 Q160 160 169 153" fill="none" stroke="#D96B63" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M92 126 C86 76, 114 42, 152 46 C178 38, 224 54, 232 108 C236 124, 226 130, 214 126 C208 112, 198 104, 186 102 C180 96, 172 92, 166 90 C168 98, 172 104, 176 108 C164 104, 154 96, 148 88 C148 98, 152 104, 156 109 C142 105, 134 92, 136 72 C122 86, 116 112, 102 126 Z" fill="url(#hairGrad)" stroke="#231510" stroke-width="4.2" stroke-linejoin="round"/>
+        </svg>
+      `;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.trim());
+    }
+
+    /**
+     * ==========================================
+     * 資料庫連線與模擬模式管理
+     * ==========================================
+     */
+    function toggleConfigPanel(forceState) {
+      const body = document.getElementById('configPanelBody');
+      const btn = document.getElementById('btnToggleConfig');
+      if (!body || !btn) return;
+      uploaderState.configCollapsed = typeof forceState === 'boolean' ? forceState : !uploaderState.configCollapsed;
+      if (uploaderState.configCollapsed) {
+        body.classList.add('hidden');
+        btn.textContent = '展開設定 ▼';
+      } else {
+        body.classList.remove('hidden');
+        btn.textContent = '收起設定 ▲';
+      }
+    }
+
+    function updateStatusBadgeUI() {
+      const badge = document.getElementById('connectionStatusBadge');
+      const simBtn = document.getElementById('btnSimMode');
+      const simLabel = document.getElementById('simModeLabel');
+      if (!badge) return;
+
+      if (uploaderState.isSimMode) {
+        badge.className = 'bg-purple-600 text-white text-xs font-black px-3 py-1 rounded-full';
+        badge.textContent = '🧪 離線模擬模式（可自由測試拖曳與上架）';
+        if (simBtn) simBtn.className = 'cute-btn bg-purple-600 text-white border-2 border-purple-800 font-black px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-1.5';
+        if (simLabel) simLabel.textContent = '退出模擬模式';
+      } else if (uploaderState.isConnected) {
+        badge.className = 'bg-emerald-500 text-white text-xs font-black px-3 py-1 rounded-full';
+        badge.textContent = '🟢 已連線至 GitHub 資料庫';
+        if (simBtn) simBtn.className = 'cute-btn bg-purple-100 hover:bg-purple-200 text-purple-950 border-2 border-purple-300 font-black px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-1.5';
+        if (simLabel) simLabel.textContent = '試用離線模擬模式';
+      } else {
+        badge.className = 'bg-amber-200 text-amber-950 text-xs font-black px-3 py-1 rounded-full';
+        badge.textContent = '⚪ 尚未設定資料庫連線';
+        if (simBtn) simBtn.className = 'cute-btn bg-purple-100 hover:bg-purple-200 text-purple-950 border-2 border-purple-300 font-black px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-1.5';
+        if (simLabel) simLabel.textContent = '試用離線模擬模式';
+      }
+    }
+
+    function toggleSimulationMode() {
+      uploaderState.isSimMode = !uploaderState.isSimMode;
+      if (uploaderState.isSimMode) {
+        if (uploaderState.existingArticles.length === 0) {
+          uploaderState.existingArticles = [
+            { id: 'sim_1', category: 'textbook', grade: '1', fileType: 'docx', title: '春天的校園（模擬範例）', content: '春風輕輕吹過，校園裡處處充滿生機。' },
+            { id: 'sim_2', category: 'story', grade: '', fileType: 'docx', title: '守株待兔（模擬範例）', content: '從前，宋國有一個農夫在田裡耕作。' },
+            { id: 'sim_3', category: 'classic', grade: '', fileType: 'docx', title: '靜夜思（模擬範例）', content: '牀前明月光，疑是地上霜。舉頭望明月，低頭思故鄉。' }
+          ];
+        }
+        renderExistingArticlesList();
+        showToast('已開啟「離線模擬模式」！你現在可以把電腦裡的 Word、PDF 或圖片拖曳進來試用完整流程。');
+      } else {
+        showToast('已切換回真實資料庫連線模式。');
+      }
+      updateStatusBadgeUI();
+    }
+
+    function getCurrentConfig() {
+      return {
+        owner: (document.getElementById('cfgOwner').value || '').trim(),
+        repo: (document.getElementById('cfgRepo').value || '').trim(),
+        branch: (document.getElementById('cfgBranch').value || 'main').trim() || 'main',
+        token: (document.getElementById('cfgToken').value || '').trim(),
+        backupDocx: Boolean(document.getElementById('cfgBackupDocx').checked)
+      };
+    }
+
+    function clearSavedConfig() {
+      localStorage.removeItem(STORAGE_CFG_KEY);
+      document.getElementById('cfgOwner').value = '';
+      document.getElementById('cfgRepo').value = '';
+      document.getElementById('cfgBranch').value = 'main';
+      document.getElementById('cfgToken').value = '';
+      uploaderState.isConnected = false;
+      uploaderState.existingArticles = [];
+      uploaderState.existingIndexSha = null;
+      updateStatusBadgeUI();
+      renderExistingArticlesList();
+      showToast('已清除本機瀏覽器儲存的連線設定。');
+    }
+
+    async function saveAndTestConnection(silent = false) {
+      const cfg = getCurrentConfig();
+      if (!cfg.owner || !cfg.repo || !cfg.token) {
+        if (!silent) showToast('請完整填寫 GitHub 擁有者、倉庫名稱與 Access Token 喔！');
+        return false;
+      }
+
+      try {
+        localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(cfg));
+      } catch (e) {}
+
+      try {
+        const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`, {
+          headers: {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+
+        if (!res.ok) {
+          uploaderState.isConnected = false;
+          updateStatusBadgeUI();
+          if (!silent) showToast(`連線失敗（HTTP ${res.status}），請檢查倉庫名稱或 Token 權限是否正確。`);
+          return false;
+        }
+
+        uploaderState.isConnected = true;
+        uploaderState.isSimMode = false;
+        updateStatusBadgeUI();
+        toggleConfigPanel(true);
+        if (!silent) showToast('連線成功！正在讀取線上文章庫...');
+        await fetchExistingArticlesFromGitHub();
+        return true;
+      } catch (err) {
+        uploaderState.isConnected = false;
+        updateStatusBadgeUI();
+        if (!silent) showToast('網路連線異常，請稍後再試。');
+        return false;
+      }
+    }
+
+    async function fetchExistingArticlesFromGitHub() {
+      if (uploaderState.isSimMode) {
+        renderExistingArticlesList();
+        return;
+      }
+
+      const cfg = getCurrentConfig();
+      if (!cfg.owner || !cfg.repo || !cfg.token) {
+        showToast('請先在上方填寫資料庫連線設定！');
+        return;
+      }
+
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/data/articles-index.json?ref=${encodeURIComponent(cfg.branch)}`;
+
+      try {
+        const res = await fetch(apiUrl, {
+          headers: {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json'
+          },
+          cache: 'no-cache'
+        });
+
+        if (res.status === 404) {
+          uploaderState.existingArticles = [];
+          uploaderState.existingIndexSha = null;
+          uploaderState.existingDirty = false;
+          renderExistingArticlesList();
+          showToast('連線成功！倉庫尚未建立文章目錄，上傳第一批資料時會自動建立喔！');
+          return;
+        }
+
+        if (!res.ok) {
+          showToast(`讀取線上文章庫失敗（HTTP ${res.status}）。`);
+          return;
+        }
+
+        const data = await res.json();
+        uploaderState.existingIndexSha = data.sha;
+        let decodedStr = data.content ? base64ToUtf8(data.content) : '';
+        // 若檔案超過 1MB，GitHub Contents API 的 content 會為空，改用 Git Blobs API 讀取完整內容
+        if (!decodedStr && data.sha) {
+          const blobRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/git/blobs/${data.sha}`, {
+            headers: {
+              'Authorization': `Bearer ${cfg.token}`,
+              'Accept': 'application/vnd.github+json'
+            },
+            cache: 'no-store'
+          });
+          if (blobRes.ok) {
+            const blobData = await blobRes.json();
+            decodedStr = base64ToUtf8(blobData.content || '');
+          }
+        }
+        const parsed = JSON.parse(decodedStr);
+        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.articles) ? parsed.articles : []);
+
+        uploaderState.existingArticles = list.map((item, idx) => ({
+          id: String(item.id || `art_${Date.now()}_${idx}`),
+          category: CATEGORY_META[item.category] ? item.category : 'textbook',
+          grade: String(item.grade || '').replace(/[^1-6]/g, ''),
+          fileType: item.fileType || 'docx',
+          title: String(item.title || '未命名文章').trim(),
+          content: String(item.content || ''),
+          fileUrl: String(item.fileUrl || ''),
+          updatedAt: item.updatedAt || ''
+        }));
+        uploaderState.existingDirty = false;
+        renderExistingArticlesList();
+      } catch (e) {
+        showToast('解析線上文章庫 JSON 時發生錯誤，請檢查格式。');
+      }
+    }
+
+    /**
+     * ==========================================
+     * 分類、年級選擇與批量檔案解析（Word / PDF / 圖片）
+     * ==========================================
+     */
+    function selectBatchCategory(cat) {
+      uploaderState.selectedBatchCategory = CATEGORY_META[cat] ? cat : 'textbook';
+      document.querySelectorAll('.batch-cat-btn').forEach(btn => {
+        const c = btn.getAttribute('data-cat');
+        const meta = CATEGORY_META[c];
+        const isSel = uploaderState.selectedBatchCategory === c;
+        btn.className = `batch-cat-btn cute-btn ${isSel ? meta.activeBtn : 'bg-white text-stone-800 border-stone-300'} border-2 font-black py-2 px-4 rounded-2xl text-sm flex items-center gap-1.5`;
+      });
+
+      const gradeWrapper = document.getElementById('batchGradeWrapper');
+      if (gradeWrapper) {
+        if (uploaderState.selectedBatchCategory === 'textbook') gradeWrapper.classList.remove('hidden');
+        else gradeWrapper.classList.add('hidden');
+      }
+    }
+
+    function selectBatchGrade(gradeVal) {
+      uploaderState.selectedBatchGrade = String(gradeVal);
+      document.querySelectorAll('.batch-grade-btn').forEach(btn => {
+        const g = btn.getAttribute('data-grade');
+        const meta = GRADE_META[g];
+        if (!meta) return;
+        const isSel = uploaderState.selectedBatchGrade === g;
+        btn.className = `batch-grade-btn cute-btn bg-gradient-to-b ${isSel ? meta.active : meta.idle} border-2 font-black py-2.5 px-2 rounded-2xl text-sm flex flex-col items-center gap-0.5`;
+      });
+    }
+
+    function inferCategoryAndGradeFromFileName(fileName) {
+      let detectedCat = uploaderState.selectedBatchCategory;
+      let detectedGrade = uploaderState.selectedBatchCategory === 'textbook' ? uploaderState.selectedBatchGrade : '';
+
+      if (/成語|寓言/.test(fileName)) detectedCat = 'story';
+      else if (/古詩|詩詞|經典/.test(fileName)) detectedCat = 'classic';
+      else if (/短文|散文|美文/.test(fileName)) detectedCat = 'prose';
+
+      const cnMap = { '一': '1', '二': '2', '三': '3', '四': '4', '五': '5', '六': '6' };
+      const cnMatch = fileName.match(/(?:小|年級|grade|g)[\s_-]*([一二三四五六1-6])/i) || fileName.match(/^([一二三四五六1-6])年級/);
+      if (cnMatch) {
+        const raw = cnMatch[1];
+        detectedGrade = cnMap[raw] || raw;
+        detectedCat = 'textbook';
+      }
+
+      const cleanTitle = fileName
+        .replace(/\.(docx|pdf|png|jpg|jpeg|webp|gif)$/i, '')
+        .replace(/^(?:小[一二三四五六1-6]|[一二三四五六1-6]年級|grade[\s_-]*[1-6]|g[1-6])[\s_-]*/i, '')
+        .trim();
+
+      return {
+        category: detectedCat,
+        grade: detectedCat === 'textbook' ? (detectedGrade || '1') : '',
+        title: cleanTitle || fileName.replace(/\.[^.]+$/, '')
+      };
+    }
+
+    async function handleFilesSelected(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      let addedCount = 0;
+      let skippedCount = 0;
+
+      for (const file of files) {
+        const nameLower = file.name.toLowerCase();
+        const isDocx = nameLower.endsWith('.docx');
+        const isPdf = nameLower.endsWith('.pdf');
+        const isImg = /\.(png|jpg|jpeg|webp|gif)$/i.test(nameLower) || file.type.startsWith('image/');
+
+        if (!isDocx && !isPdf && !isImg) {
+          skippedCount++;
+          continue;
+        }
+
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const info = inferCategoryAndGradeFromFileName(file.name);
+
+          if (isDocx) {
+            const result = await window.mammoth.extractRawText({ arrayBuffer });
+            const rawText = (result && result.value ? result.value : '').trim();
+            if (!rawText) {
+              skippedCount++;
+              continue;
+            }
+            const normalizedParas = rawText
+              .split(/\n+/)
+              .map(line => line.replace(/^[\s\u3000]+/, '').trim())
+              .filter(Boolean)
+              .join('\n\n');
+
+            uploaderState.pendingItems.push({
+              tempId: `pend_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              fileType: 'docx',
+              fileName: file.name,
+              category: info.category,
+              grade: info.grade,
+              title: info.title,
+              content: normalizedParas,
+              rawArrayBuffer: arrayBuffer,
+              previewDataUrl: ''
+            });
+            addedCount++;
+          } else {
+            const blobUrl = URL.createObjectURL(file);
+            uploaderState.pendingItems.push({
+              tempId: `pend_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              fileType: isPdf ? 'pdf' : 'image',
+              fileName: file.name,
+              category: info.category,
+              grade: info.grade,
+              title: info.title,
+              content: '',
+              rawArrayBuffer: arrayBuffer,
+              previewDataUrl: blobUrl
+            });
+            addedCount++;
+          }
+        } catch (err) {
+          skippedCount++;
+        }
+      }
+
+      const fileInput = document.getElementById('wordFileInput');
+      if (fileInput) fileInput.value = '';
+
+      renderPendingQueue();
+
+      if (addedCount > 0) {
+        showToast(`成功載入 ${addedCount} 份資料！${skippedCount > 0 ? `（另有 ${skippedCount} 份不支援格式已略過）` : ''}`);
+      } else {
+        showToast('未能讀取到有效檔案，請確認格式為 .docx、.pdf 或圖片檔。');
+      }
+    }
+
+    function renderPendingQueue() {
+      const section = document.getElementById('pendingQueueSection');
+      const listEl = document.getElementById('pendingItemsList');
+      const countBadge = document.getElementById('pendingCountBadge');
+      if (!section || !listEl || !countBadge) return;
+
+      if (uploaderState.pendingItems.length === 0) {
+        section.classList.add('hidden');
+        return;
+      }
+
+      section.classList.remove('hidden');
+      countBadge.textContent = String(uploaderState.pendingItems.length);
+
+      listEl.innerHTML = uploaderState.pendingItems.map((item, idx) => {
+        const typeBadge = item.fileType === 'pdf'
+          ? '<span class="bg-rose-100 text-rose-900 text-[11px] font-black px-2 py-0.5 rounded-full">📑 PDF</span>'
+          : item.fileType === 'image'
+            ? '<span class="bg-sky-100 text-sky-900 text-[11px] font-black px-2 py-0.5 rounded-full">🖼️ 圖片</span>'
+            : '<span class="bg-emerald-100 text-emerald-900 text-[11px] font-black px-2 py-0.5 rounded-full">📄 Word</span>';
+
+        const gradeSelectHtml = item.category === 'textbook'
+          ? `<select onchange="updatePendingGrade('${item.tempId}', this.value)" class="bg-amber-50 border-2 border-amber-300 rounded-xl px-2.5 py-2 font-black text-xs sm:text-sm text-amber-950 outline-none flex-shrink-0">
+              ${Object.keys(GRADE_META).map(g => `<option value="${g}" ${item.grade === g ? 'selected' : ''}>${GRADE_META[g].icon} ${GRADE_META[g].label}</option>`).join('')}
+            </select>`
+          : '';
+
+        const summaryText = item.fileType === 'docx'
+          ? escapeHtml(item.content.slice(0, 65)) + '...'
+          : `原始檔案：${escapeHtml(item.fileName)}`;
+
+        return `
+          <div class="bg-white border-2 border-emerald-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="bg-emerald-100 text-emerald-900 font-black text-xs px-2.5 py-0.5 rounded-full">#${idx + 1}</span>
+                ${typeBadge}
+                <select onchange="updatePendingCategory('${item.tempId}', this.value)" class="bg-purple-50 border-2 border-purple-200 rounded-xl px-2.5 py-1.5 font-black text-xs sm:text-sm text-purple-950 outline-none flex-shrink-0">
+                  ${Object.keys(CATEGORY_META).map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${CATEGORY_META[c].icon} ${CATEGORY_META[c].label}</option>`).join('')}
+                </select>
+                ${gradeSelectHtml}
+                <input
+                  type="text"
+                  value="${escapeHtml(item.title)}"
+                  onchange="updatePendingTitle('${item.tempId}', this.value)"
+                  class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl bg-stone-50 border-2 border-stone-200 focus:border-purple-400 focus:bg-white font-black text-sm sm:text-base text-stone-900 outline-none"
+                  placeholder="文章標題"
+                />
+              </div>
+              <p class="text-xs text-stone-500 font-bold truncate pl-1">${summaryText}</p>
+            </div>
+
+            <div class="flex items-center gap-2 flex-shrink-0 self-end sm:self-center">
+              <button type="button" onclick="openEditModal('pending', '${item.tempId}')" class="cute-btn bg-purple-100 hover:bg-purple-200 text-purple-950 font-black px-3 py-2 rounded-xl text-xs">
+                ${item.fileType === 'docx' ? '✏️ 預覽／微調' : '👁️ 預覽檔案'}
+              </button>
+              <button type="button" onclick="removePendingItem('${item.tempId}')" class="cute-btn bg-rose-100 hover:bg-rose-200 text-rose-900 font-black px-3 py-2 rounded-xl text-xs">
+                移除
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updatePendingCategory(tempId, newCat) {
+      const item = uploaderState.pendingItems.find(i => i.tempId === tempId);
+      if (item) {
+        item.category = newCat;
+        if (newCat === 'textbook' && !item.grade) item.grade = '1';
+        if (newCat !== 'textbook') item.grade = '';
+        renderPendingQueue();
+      }
+    }
+
+    function updatePendingGrade(tempId, newGrade) {
+      const item = uploaderState.pendingItems.find(i => i.tempId === tempId);
+      if (item) item.grade = newGrade;
+    }
+
+    function updatePendingTitle(tempId, newTitle) {
+      const item = uploaderState.pendingItems.find(i => i.tempId === tempId);
+      if (item && newTitle.trim()) item.title = newTitle.trim();
+    }
+
+    function removePendingItem(tempId) {
+      uploaderState.pendingItems = uploaderState.pendingItems.filter(i => i.tempId !== tempId);
+      renderPendingQueue();
+    }
+
+    function clearPendingQueue() {
+      uploaderState.pendingItems = [];
+      renderPendingQueue();
+    }
+
+    /**
+     * ==========================================
+     * 預覽／微調彈窗（支援待上架與線上文章，編輯線上文章確認後即時同步寫入資料庫）
+     * ==========================================
+     */
+    function onModalCategoryChanged(cat) {
+      const box = document.getElementById('modalEditGradeBox');
+      if (box) {
+        if (cat === 'textbook') box.classList.remove('hidden');
+        else box.classList.add('hidden');
+      }
+    }
+
+    function openEditModal(source, id) {
+      const list = source === 'pending' ? uploaderState.pendingItems : uploaderState.existingArticles;
+      const found = list.find(i => String(source === 'pending' ? i.tempId : i.id) === String(id));
+      if (!found) return;
+
+      uploaderState.editingTarget = { source, id: String(id) };
+      document.getElementById('modalEditCat').value = found.category || 'textbook';
+      document.getElementById('modalEditGrade').value = found.grade || '1';
+      document.getElementById('modalEditTitle').value = found.title;
+      onModalCategoryChanged(found.category || 'textbook');
+
+      const textWrapper = document.getElementById('modalTextAreaWrapper');
+      const mediaWrapper = document.getElementById('modalMediaPreviewWrapper');
+      const imgPreview = document.getElementById('modalMediaImgPreview');
+      const mediaInfo = document.getElementById('modalMediaInfoText');
+
+      if (found.fileType === 'pdf' || found.fileType === 'image') {
+        textWrapper.classList.add('hidden');
+        mediaWrapper.classList.remove('hidden');
+        mediaInfo.textContent = found.fileType === 'pdf'
+          ? `📑 PDF 文件：${found.fileName || found.title}`
+          : `🖼️ 圖片檔案：${found.fileName || found.title}`;
+
+        const imgSrc = found.previewDataUrl || found.fileUrl;
+        if (found.fileType === 'image' && imgSrc) {
+          imgPreview.src = imgSrc;
+          imgPreview.classList.remove('hidden');
+        } else {
+          imgPreview.classList.add('hidden');
+        }
+      } else {
+        textWrapper.classList.remove('hidden');
+        mediaWrapper.classList.add('hidden');
+        document.getElementById('modalEditBody').value = found.content || '';
+      }
+
+      document.getElementById('editContentModal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      uploaderState.editingTarget = null;
+      document.getElementById('editContentModal').classList.add('hidden');
+    }
+
+    async function saveModalEdits() {
+      if (!uploaderState.editingTarget) return;
+      const { source, id } = uploaderState.editingTarget;
+      const list = source === 'pending' ? uploaderState.pendingItems : uploaderState.existingArticles;
+      const found = list.find(i => String(source === 'pending' ? i.tempId : i.id) === String(id));
+
+      if (!found) {
+        closeEditModal();
+        showToast('找不到要編輯的文章項目，請重新載入列表後再試。');
+        return;
+      }
+
+      const newCat = document.getElementById('modalEditCat').value;
+      const updatedFields = {
+        category: newCat,
+        grade: newCat === 'textbook' ? document.getElementById('modalEditGrade').value : '',
+        title: document.getElementById('modalEditTitle').value.trim() || found.title,
+        updatedAt: new Date().toISOString().slice(0, 10)
+      };
+      if (!found.fileType || found.fileType === 'docx') {
+        updatedFields.content = document.getElementById('modalEditBody').value.trim();
+      }
+
+      Object.assign(found, updatedFields);
+
+      closeEditModal();
+      if (source === 'pending') {
+        renderPendingQueue();
+        showToast('已更新待上架項目內容！');
+      } else {
+        uploaderState.existingDirty = true;
+        renderExistingArticlesList();
+        await saveExistingLibraryChanges({ targetId: String(id), updatedFields });
+      }
+    }
+
+    /**
+     * ==========================================
+     * 一鍵批量上架到 GitHub 倉庫（Word 寫入 JSON；PDF/圖片上傳至 media/）
+     * ==========================================
+     */
+    async function uploadBinaryFileToGitHub(cfg, repoPath, arrayBuffer, commitMsg) {
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${repoPath}`;
+      let existingSha = null;
+
+      try {
+        const checkRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(cfg.branch)}`, {
+          headers: {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+        if (checkRes.ok) {
+          const existingData = await checkRes.json();
+          existingSha = existingData.sha;
+        }
+      } catch (e) {}
+
+      const payload = {
+        message: commitMsg,
+        content: arrayBufferToBase64(arrayBuffer),
+        branch: cfg.branch
+      };
+      if (existingSha) payload.sha = existingSha;
+
+      const putRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${cfg.token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+      return putRes.ok;
+    }
+
+    async function publishPendingToGitHub() {
+      if (uploaderState.pendingItems.length === 0) return;
+
+      const btn = document.getElementById('btnPublishAll');
+      const label = document.getElementById('publishBtnLabel');
+
+      // 離線模擬模式測試
+      if (uploaderState.isSimMode) {
+        btn.disabled = true;
+        label.textContent = '⏳ 模擬上傳處理中...';
+        await new Promise(r => setTimeout(r, 600));
+
+        const nowStr = new Date().toISOString().slice(0, 10);
+        const newEntries = uploaderState.pendingItems.map((item, idx) => ({
+          id: `art_${Date.now()}_${idx}`,
+          category: item.category,
+          grade: item.category === 'textbook' ? item.grade : '',
+          fileType: item.fileType,
+          title: item.title,
+          content: item.content,
+          fileUrl: item.previewDataUrl || '',
+          updatedAt: nowStr
+        }));
+
+        uploaderState.existingArticles = [...newEntries, ...uploaderState.existingArticles];
+        uploaderState.pendingItems = [];
+        renderPendingQueue();
+        renderExistingArticlesList();
+
+        btn.disabled = false;
+        label.textContent = '🚀 一鍵批量上架到文章百寶箱';
+        showToast(`🎉 模擬上架成功！已新增 ${newEntries.length} 份資料至下方「線上文章庫管理」預覽。`);
+        return;
+      }
+
+      const cfg = getCurrentConfig();
+      if (!cfg.owner || !cfg.repo || !cfg.token) {
+        toggleConfigPanel(false);
+        showToast('請先在上方填寫 GitHub 連線設定並按儲存喔！');
+        return;
+      }
+
+      btn.disabled = true;
+      label.textContent = '⏳ 正在上傳檔案並寫入資料庫，請勿關閉視窗...';
+
+      try {
+        await fetchExistingArticlesFromGitHub();
+
+        const nowStr = new Date().toISOString().slice(0, 10);
+        const uploadedEntries = [];
+
+        for (let i = 0; i < uploaderState.pendingItems.length; i++) {
+          const item = uploaderState.pendingItems[i];
+          const safeFileName = item.fileName.replace(/[#?%&]/g, '_');
+
+          if (item.fileType === 'pdf' || item.fileType === 'image') {
+            label.textContent = `⏳ 正在上傳媒體檔案 (${i + 1}/${uploaderState.pendingItems.length})：${item.title}...`;
+            const folder = item.category === 'textbook' ? `textbook-g${item.grade || '1'}` : item.category;
+            const mediaPath = `media/${folder}/${Date.now()}_${safeFileName}`;
+            const ok = await uploadBinaryFileToGitHub(cfg, mediaPath, item.rawArrayBuffer, `上傳媒體資源：${item.title}`);
+            if (!ok) throw new Error(`檔案「${item.fileName}」上傳失敗`);
+
+            uploadedEntries.push({
+              id: `art_${Date.now()}_${i}`,
+              category: item.category,
+              grade: item.category === 'textbook' ? item.grade : '',
+              fileType: item.fileType,
+              title: item.title,
+              content: '',
+              fileUrl: mediaPath,
+              updatedAt: nowStr
+            });
+          } else {
+            if (cfg.backupDocx && item.rawArrayBuffer) {
+              label.textContent = `⏳ 正在備份 Word 檔 (${i + 1}/${uploaderState.pendingItems.length})...`;
+              const folder = item.category === 'textbook' ? `grade${item.grade || '1'}` : item.category;
+              const archivePath = `word-archive/${folder}/${safeFileName}`;
+              await uploadBinaryFileToGitHub(cfg, archivePath, item.rawArrayBuffer, `備份原始 Word 檔：${item.title}`);
+            }
+
+            uploadedEntries.push({
+              id: `art_${Date.now()}_${i}`,
+              category: item.category,
+              grade: item.category === 'textbook' ? item.grade : '',
+              fileType: 'docx',
+              title: item.title,
+              content: item.content,
+              fileUrl: '',
+              updatedAt: nowStr
+            });
+          }
+        }
+
+        const mergedList = [...uploadedEntries, ...uploaderState.existingArticles];
+        const jsonPayload = JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          total: mergedList.length,
+          articles: mergedList
+        }, null, 2);
+
+        const putBody = {
+          message: `批量上架 ${uploadedEntries.length} 份文章資料`,
+          content: utf8ToBase64(jsonPayload),
+          branch: cfg.branch
+        };
+        if (uploaderState.existingIndexSha) {
+          putBody.sha = uploaderState.existingIndexSha;
+        }
+
+        const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/data/articles-index.json`;
+        const saveRes = await fetch(indexApiUrl, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(putBody)
+        });
+
+        if (!saveRes.ok) {
+          throw new Error(`寫入索引失敗（HTTP ${saveRes.status}）`);
+        }
+
+        const saveResult = await saveRes.json();
+        uploaderState.existingIndexSha = saveResult.content.sha;
+        uploaderState.existingArticles = mergedList;
+        uploaderState.existingDirty = false;
+        uploaderState.pendingItems = [];
+
+        renderPendingQueue();
+        renderExistingArticlesList();
+        showToast(`🎉 成功上架 ${uploadedEntries.length} 份資料！約 20 秒後學生端「文章百寶箱」就會自動顯示。`);
+      } catch (err) {
+        showToast(`上架過程中發生錯誤：${err.message}`);
+      } finally {
+        btn.disabled = false;
+        label.textContent = '🚀 一鍵批量上架到文章百寶箱';
+      }
+    }
+
+    /**
+     * ==========================================
+     * 線上文章庫管理（篩選、修改、刪除與儲存）
+     * ==========================================
+     */
+    function renderExistingArticlesList() {
+      const listEl = document.getElementById('existingArticlesList');
+      const countBadge = document.getElementById('existingCountBadge');
+      const saveBtn = document.getElementById('btnSaveExistingChanges');
+      if (!listEl || !countBadge) return;
+
+      countBadge.textContent = String(uploaderState.existingArticles.length);
+
+      if (saveBtn) {
+        if (uploaderState.existingDirty) saveBtn.classList.remove('hidden');
+        else saveBtn.classList.add('hidden');
+      }
+
+      if (uploaderState.existingArticles.length === 0) {
+        listEl.innerHTML = `<p class="text-sm font-bold text-stone-500 text-center py-6">目前線上文章庫還沒有資料，快從上方拖曳檔案上架吧！</p>`;
+        return;
+      }
+
+      const filterCat = (document.getElementById('libFilterCat')?.value) || 'all';
+      const searchQ = (document.getElementById('libSearchInput')?.value || '').trim().toLowerCase();
+
+    async function deleteExistingArticle(id) {
+      const target = uploaderState.existingArticles.find(a => String(a.id) === String(id));
+      uploaderState.existingArticles = uploaderState.existingArticles.filter(a => String(a.id) !== String(id));
+      uploaderState.existingDirty = true;
+      renderExistingArticlesList();
+      await saveExistingLibraryChanges({
+        deleteId: String(id),
+        deletedTitle: target ? target.title : String(id)
+      });
+    }
+
+    async function fetchRemoteIndexJsonWithSha(cfg) {
+      const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/data/articles-index.json`;
+      const checkRes = await fetch(`${indexApiUrl}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, {
+        headers: {
+          'Authorization': `Bearer ${cfg.token}`,
+          'Accept': 'application/vnd.github+json'
+        },
+        cache: 'no-store'
+      });
+
+      if (checkRes.status === 404) {
+        return { exists: false, sha: null, remoteList: [] };
+      }
+      if (!checkRes.ok) {
+        throw new Error(`讀取遠端版本失敗（HTTP ${checkRes.status}）`);
+      }
+
+      const checkData = await checkRes.json();
+      let decodedStr = checkData.content ? base64ToUtf8(checkData.content) : '';
+      // 當 articles-index.json 超過 1MB 時，GitHub Contents API 的 content 欄位會是空的，改透過 Git Blobs API 取得完整 Base64
+      if (!decodedStr && checkData.sha) {
+        const blobRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/git/blobs/${checkData.sha}`, {
+          headers: {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json'
+          },
+          cache: 'no-store'
+        });
+        if (!blobRes.ok) {
+          throw new Error(`讀取大型索引檔失敗（HTTP ${blobRes.status}）`);
+        }
+        const blobData = await blobRes.json();
+        decodedStr = base64ToUtf8(blobData.content || '');
+      }
+
+      const decodedRemote = JSON.parse(decodedStr);
+      const remoteList = Array.isArray(decodedRemote)
+        ? decodedRemote
+        : (Array.isArray(decodedRemote.articles) ? decodedRemote.articles : []);
+
+      return { exists: true, sha: checkData.sha, remoteList };
+    }
+
+    async function saveExistingLibraryChanges(patchInfo = null) {
+      if (uploaderState.isSimMode) {
+        uploaderState.existingDirty = false;
+        renderExistingArticlesList();
+        showToast('✅ 模擬模式：已儲存線上文章庫的修改！');
+        return;
+      }
+
+      const cfg = getCurrentConfig();
+      if (!cfg.owner || !cfg.repo || !cfg.token) {
+        toggleConfigPanel(false);
+        showToast('⚠️ 尚未偵測到 GitHub 連線設定，請先在上方填寫並按「儲存設定並連線測試」！');
+        return;
+      }
+
+      const saveBtn = document.getElementById('btnSaveExistingChanges');
+      if (saveBtn) saveBtn.disabled = true;
+      showToast('⏳ 正在向 GitHub 同步最新文章內容...');
+
+      try {
+        const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/data/articles-index.json`;
+        const remoteState = await fetchRemoteIndexJsonWithSha(cfg);
+        uploaderState.existingIndexSha = remoteState.sha;
+
+        let articlesToSave = uploaderState.existingArticles;
+
+        if (remoteState.exists && patchInfo) {
+          const normalizedRemote = remoteState.remoteList.map((item, idx) => ({
+            ...item,
+            id: String(item.id || `art_${Date.now()}_${idx}`)
+          }));
+
+          if (patchInfo.targetId) {
+            let matchedInRemote = false;
+            const updatedRemoteList = normalizedRemote.map(item => {
+              if (item.id === String(patchInfo.targetId)) {
+                matchedInRemote = true;
+                return { ...item, ...patchInfo.updatedFields };
+              }
+              return item;
+            });
+
+            if (matchedInRemote) {
+              articlesToSave = updatedRemoteList;
+              uploaderState.existingArticles = updatedRemoteList.map((item, idx) => ({
+                id: String(item.id || `art_${Date.now()}_${idx}`),
+                category: CATEGORY_META[item.category] ? item.category : 'textbook',
+                grade: String(item.grade || '').replace(/[^1-6]/g, ''),
+                fileType: item.fileType || 'docx',
+                title: String(item.title || '未命名文章').trim(),
+                content: String(item.content || ''),
+                fileUrl: String(item.fileUrl || ''),
+                updatedAt: item.updatedAt || ''
+              }));
+            }
+          } else if (patchInfo.deleteId) {
+            articlesToSave = normalizedRemote.filter(item => item.id !== String(patchInfo.deleteId));
+          }
+        }
+
+        const jsonPayload = JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          total: articlesToSave.length,
+          articles: articlesToSave
+        }, null, 2);
+
+        const commitMsg = patchInfo && patchInfo.targetId
+          ? `編輯更新文章：${patchInfo.updatedFields.title}`
+          : patchInfo && patchInfo.deleteId
+            ? `刪除文章：${patchInfo.deletedTitle || patchInfo.deleteId}`
+            : '更新文章百寶箱目錄與內容';
+
+        const putBody = {
+          message: commitMsg,
+          content: utf8ToBase64(jsonPayload),
+          branch: cfg.branch
+        };
+        if (uploaderState.existingIndexSha) putBody.sha = uploaderState.existingIndexSha;
+
+        const res = await fetch(indexApiUrl, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(putBody)
+        });
+
+        if (!res.ok) {
+          const errDetail = await res.json().catch(() => ({}));
+          throw new Error(errDetail.message ? `HTTP ${res.status} (${errDetail.message})` : `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        uploaderState.existingIndexSha = data.content.sha;
+        uploaderState.existingDirty = false;
+        renderExistingArticlesList();
+        showToast('✅ 已成功將修改同步寫入 GitHub 資料庫！（約 30-60 秒後前台重新整理即可看到最新內容）');
+      } catch (e) {
+        showToast(`⚠️ 同步失敗：${e.message}（可點擊「💾 儲存線上變更」重試）`);
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
+
+    /**
+     * ==========================================
+     * 初始化拖曳區與頁面狀態
+     * ==========================================
+     */
+    function initDropZone() {
+      const dz = document.getElementById('wordDropZone');
+      if (!dz) return;
+
+      ['dragenter', 'dragover'].forEach(evtName => {
+        dz.addEventListener(evtName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.add('dropzone-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evtName => {
+        dz.addEventListener(evtName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.remove('dropzone-active');
+        });
+      });
+
+      dz.addEventListener('drop', e => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length > 0) {
+          handleFilesSelected(files);
+        }
+      });
+    }
+
+    async function initUploaderPage() {
+      const headerImg = document.getElementById('headerTeacherImg');
+      if (headerImg) headerImg.src = createTeacherIllustrationDataURL();
+
+      initDropZone();
+      selectBatchCategory('textbook');
+      selectBatchGrade('1');
+
+      try {
+        const savedRaw = localStorage.getItem(STORAGE_CFG_KEY);
+        if (savedRaw) {
+          const saved = JSON.parse(savedRaw);
+          if (saved.owner) document.getElementById('cfgOwner').value = saved.owner;
+          if (saved.repo) document.getElementById('cfgRepo').value = saved.repo;
+          if (saved.branch) document.getElementById('cfgBranch').value = saved.branch;
+          if (saved.token) document.getElementById('cfgToken').value = saved.token;
+          if (typeof saved.backupDocx === 'boolean') document.getElementById('cfgBackupDocx').checked = saved.backupDocx;
+        }
+      } catch (e) {}
+
+      // 若網址帶有 ?token=... 參數（交接連結），自動導入並清除網址列參數
+      const params = new URLSearchParams(window.location.search);
+      const urlToken = params.get('token');
+      if (urlToken) {
+        document.getElementById('cfgToken').value = urlToken;
+        try {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } catch (e) {}
+      }
+
+      const cfg = getCurrentConfig();
+      if (cfg.owner && cfg.repo && cfg.token) {
+        await saveAndTestConnection(true);
+      } else if (window.location.protocol === 'blob:') {
+        toggleSimulationMode();
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initUploaderPage);
+    } else {
+      initUploaderPage();
+    }
+  </script>
+</body>
+</html>
