@@ -2956,130 +2956,27 @@
     }
 
     /**
-     * ==========================================
-     * 語音合成與文章百寶箱
-     * ==========================================
-     */
-    const PUNCT_SPOKEN_MAP = { '，': '逗號，', ',': '逗號，', '。': '句號。', '、': '頓號，', '！': '感歎號！', '!': '感歎號！', '？': '問號？', '?': '問號？', '；': '分號；', ';': '分號；', '：': '冒號：', ':': '冒號：', '「': '開引號，', '」': '關引號，', '（': '開括號，', '）': '關括號，', '…': '省略號，', '—': '破折號，' };
-    function convertPunctuationToSpeech(text) { return state.readPunctuation ? text.replace(/(……|——|[，,。、！!？?；;：:「」（）()…—])/g, (m) => PUNCT_SPOKEN_MAP[m] || m) : text; }
-    function convertDictuationPunctuationToSpeech(text) { return state.dictationReadPunctuation ? text.replace(/(……|——|[，,。、！!？?；;：:「」（）()…—])/g, (m) => PUNCT_SPOKEN_MAP[m] || m) : text; }
-    function isFemaleVoiceObject(voice) { return /(sin-?ji|ting-?ting|mei-?jia|hsiao|xiaoxiao|xiaoyi|female|woman|女聲)/i.test(voice?.name || ''); }
-    function selectBestCantoneseVoice(voices) {
-      const list = voices || state.voices || [];
-      const hk = list.filter(v => /hk|yue|cantonese|粵語|廣東|sinji|hiu/i.test(`${v.lang} ${v.name}`));
-      return hk.find(isFemaleVoiceObject) || hk[0] || list.find(v => (v.lang || '').startsWith('zh')) || list[0];
-    }
-    function selectBestMandarinVoice(voices) {
-      const list = voices || state.voices || [];
-      const cmn = list.filter(v => /zh-cn|zh-hans|cmn|zh-tw|mandarin|putonghua|普通話|國語|tingting|xiaoxiao/i.test(`${v.lang} ${v.name}`));
-      return cmn.find(isFemaleVoiceObject) || cmn[0] || list.find(v => (v.lang || '').startsWith('zh')) || list[0];
-    }
-    function loadVoices() { if ('speechSynthesis' in window) { state.voices = window.speechSynthesis.getVoices() || []; updateVoiceLanguageUI(); } }
-    function setVoiceLanguage(lang) { stopAllAudioAndSpeech(); state.voiceLanguage = lang === 'mandarin' ? 'mandarin' : 'cantonese'; updateVoiceLanguageUI(); }
-    function updateVoiceLanguageUI() {
-      const isC = state.voiceLanguage === 'cantonese';
-      const badge = document.getElementById('currentVoiceLangBadge');
-      const hint = document.getElementById('activeVoiceEngineHint');
-      if (badge) badge.textContent = isC ? '目前：粵語女聲' : '目前：普通話女聲';
-      const chosen = isC ? selectBestCantoneseVoice(state.voices) : selectBestMandarinVoice(state.voices);
-      if (hint) hint.textContent = `目前聲線：${chosen ? chosen.name : '系統標準女聲'}`;
-    }
-    function speakTextUnified(spokenText, onEnd, onError, onBoundary) {
-      if (!('speechSynthesis' in window)) { onError?.(); return; }
-      const utter = new SpeechSynthesisUtterance(spokenText);
-      const isC = state.voiceLanguage === 'cantonese';
-      const best = isC ? selectBestCantoneseVoice(state.voices) : selectBestMandarinVoice(state.voices);
-      if (best) utter.voice = best;
-      utter.lang = best ? best.lang : (isC ? 'zh-HK' : 'zh-CN');
-      utter.rate = state.rate; utter.volume = state.volume;
-      if (onBoundary) utter.onboundary = onBoundary;
-      utter.onend = () => onEnd?.(); utter.onerror = () => onError?.();
-      window.speechSynthesis.speak(utter);
-    }
-
-    function parseTextUnits() {
-      const raw = (state.text || '').trim();
-      if (!raw) { state.units = []; return; }
-      if (state.mode === 'full') state.units = [raw];
-      else if (state.mode === 'paragraph') state.units = raw.split(/\n+/).map(p => p.replace(/^[\s\u3000]+/, '').trim()).filter(Boolean);
-      else { const m = raw.match(/[^。！？；!?\n]+[。！？；!?]*/g); state.units = m ? m.map(s => s.replace(/^[\s\u3000]+/, '').trim()).filter(Boolean) : [raw]; }
-    }
-    function onTextChanged() {
-      const inputEl = document.getElementById('textInput'); if (!inputEl) return;
-      const { cleaned, hasProfanity } = sanitizeProfanity(inputEl.value);
-      if (hasProfanity) { inputEl.value = cleaned; showProfanityModal(); }
-      state.text = inputEl.value;
-      document.getElementById('charCount').textContent = `共 ${state.text.replace(/[\s\u3000\n\r]/g, '').length} 個字`;
-      parseTextUnits();
-      if (state.appPage === 'listen') renderReadingArea();
-      if (state.interactiveBoardActive) renderInteractiveCharPanel();
-    }
-    function loadSampleText(silent = false) {
-      stopAllAudioAndSpeech();
-      let idx = Math.floor(Math.random() * WARM_SAMPLE_ARTICLES.length);
-      if (WARM_SAMPLE_ARTICLES.length > 1 && idx === lastSampleIndex) idx = (idx + 1) % WARM_SAMPLE_ARTICLES.length;
-      lastSampleIndex = idx;
-      const inputEl = document.getElementById('textInput');
-      if (inputEl) { inputEl.value = formatParagraphsWithTwoCharIndent(WARM_SAMPLE_ARTICLES[idx]); onTextChanged(); }
-      if (state.appPage === 'listen' || !state.dictationActive) setInteractiveBoardMode(true);
-      if (!silent) showToast('已為你載入一篇新的範例文章！');
-    }
-    function clearText() {
-      stopAllAudioAndSpeech();
-      document.getElementById('textInput').value = '';
-      onTextChanged();
-      if (state.appPage === 'listen' || !state.dictationActive) setInteractiveBoardMode(false);
-    }
-    function togglePunctuation() {
-      state.readPunctuation = !state.readPunctuation;
-      const btn = document.getElementById('punctToggleBtn'), knob = document.getElementById('punctToggleKnob');
-      if (btn) btn.className = state.readPunctuation ? 'relative w-20 h-10 rounded-full bg-rose-400 border-2 border-rose-500 transition-colors duration-200 flex items-center px-1 cursor-pointer' : 'relative w-20 h-10 rounded-full bg-stone-300 border-2 border-stone-400 transition-colors duration-200 flex items-center px-1 cursor-pointer';
-      if (knob) { knob.style.transform = state.readPunctuation ? 'translateX(38px)' : 'translateX(0px)'; knob.textContent = state.readPunctuation ? '開' : '關'; }
-    }
-    function updateRate(val) { state.rate = parseFloat(val) || 1.0; document.getElementById('rateValueLabel').textContent = `${state.rate.toFixed(1)}x`; }
-    function setRatePreset(val) { document.getElementById('rateSlider').value = val; updateRate(val); }
-    function updateVolume(val) { state.volume = parseFloat(val); document.getElementById('volumeValueLabel').textContent = `${Math.round(state.volume * 100)}%`; }
-
-    const TREASURE_ARTICLES = [
-      { id: 't1', cat: 'story', catLabel: '成語寓言', title: '守株待兔', desc: '宋國農夫偶然撿到撞死在樹樁上的兔子，便放下農具天天空等的啟發故事。', content: '　　古時候，宋國有一個農夫，天天在田裏辛勤地耕作。' },
-      { id: 't3', cat: 'prose', catLabel: '優美短文', title: '校園的清晨', desc: '描寫清晨陽光灑滿香港小學校園，木棉花開與同學歡笑的溫馨畫面。', content: '　　清晨，溫暖的陽光穿過薄薄的雲層，柔和地灑在寧靜的校園裏。' },
-      { id: 't5', cat: 'classic', catLabel: '古詩經典', title: '靜夜思（李白）', desc: '唐代詩仙李白的千古名詩，簡短二十字道出深厚的思鄉情懷。', content: '牀前明月光，疑是地上霜。\n舉頭望明月，低頭思故鄉。' }
-    ];
-    let activeTreasureCat = 'all';
-    function navigateToArticlesTreasureBox() {
-      stopAllAudioAndSpeech();
-      document.getElementById('step1InputSection')?.classList.add('hidden');
-      document.getElementById('listenStudioSection')?.classList.add('hidden');
-      document.getElementById('dictationWorkSection')?.classList.add('hidden');
-      document.getElementById('treasureBoxSection')?.classList.remove('hidden');
-      const inactiveNav = 'border-0 outline-none py-3 px-3 sm:px-4 rounded-full font-black text-sm sm:text-lg transition-all duration-200 bg-transparent hover:bg-sky-100/80 text-sky-950 flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer';
-      const activeTreasureNav = 'border-0 outline-none py-3 px-3 sm:px-4 rounded-full font-black text-sm sm:text-lg transition-all duration-200 bg-gradient-to-r from-rose-500 to-amber-500 text-white flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm cursor-pointer';
-      document.getElementById('navTabListen').className = inactiveNav;
-      document.getElementById('navTabDictation').className = inactiveNav;
-      document.getElementById('navTabTreasure').className = activeTreasureNav;
-      document.getElementById('headerModeBadge').textContent = '🧰 文章百寶箱';
-      renderTreasureArticles();
-    }
-    function filterTreasureArticles(cat) { activeTreasureCat = cat; renderTreasureArticles(); }
-    function renderTreasureArticles() {
-      const grid = document.getElementById('treasureArticlesGrid'); if (!grid) return;
-      const list = activeTreasureCat === 'all' ? TREASURE_ARTICLES : TREASURE_ARTICLES.filter(a => a.cat === activeTreasureCat);
-      grid.innerHTML = list.map(art => `
-        <div class="bg-white/95 border-2 border-sky-200 rounded-2xl p-4 sm:p-5 space-y-2">
-          <span class="bg-rose-100 text-rose-900 text-xs font-black px-2.5 py-0.5 rounded-full">${escapeHtml(art.catLabel)}</span>
-          <h3 class="text-lg font-black text-stone-800">${escapeHtml(art.title)}</h3>
-          <p class="text-xs sm:text-sm font-bold text-stone-600">${escapeHtml(art.desc)}</p>
-          <div class="flex gap-2 pt-2">
-            <button type="button" onclick="loadTreasureArticleToMode('${art.id}','listen')" class="cute-btn flex-1 bg-emerald-500 text-white font-black py-2 rounded-xl text-xs">載入聽讀</button>
-            <button type="button" onclick="loadTreasureArticleToMode('${art.id}','dictation')" class="cute-btn flex-1 bg-purple-500 text-white font-black py-2 rounded-xl text-xs">載入默書</button>
+    <!-- 【文章百寶箱】內建精選文章庫分頁（點擊「課文」即跳轉至 articles.html） -->
+    <section id="treasureBoxSection" class="hidden cute-card magic-glow-border p-5 sm:p-6 border-rose-200 bg-gradient-to-b from-white to-rose-50/40 relative overflow-hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-rose-100 pb-4">
+        <div class="flex items-center gap-3">
+          <span class="w-11 h-11 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-2xl flex items-center justify-center shadow">🧰</span>
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black text-rose-950">文章百寶箱</h2>
+            <p class="text-xs sm:text-sm font-bold text-rose-800">點選「課文」可進入一至六年級課文庫，或瀏覽精選成語寓言、優美短文與古詩經典！</p>
           </div>
-        </div>`).join('');
-    }
-    function loadTreasureArticleToMode(id, targetMode) {
-      const art = TREASURE_ARTICLES.find(a => a.id === id); if (!art) return;
-      document.getElementById('textInput').value = formatParagraphsWithTwoCharIndent(art.content);
-      onTextChanged(); switchAppPage(targetMode, true);
-    }
+        </div>
+        <div class="grid grid-cols-5 gap-1.5 w-full sm:w-auto" id="treasureCategoryFilters">
+          <button type="button" onclick="filterTreasureArticles('all')" data-cat="all" class="treasure-cat-btn cute-btn bg-rose-500 text-white border border-rose-500 font-black py-1.5 px-2 sm:w-24 rounded-xl text-xs sm:text-sm text-center justify-center flex items-center">全部</button>
+          <button type="button" onclick="filterTreasureArticles('textbook')" data-cat="textbook" class="treasure-cat-btn cute-btn bg-white hover:bg-rose-100 text-rose-900 border border-rose-200 font-black py-1.5 px-2 sm:w-24 rounded-xl text-xs sm:text-sm text-center justify-center flex items-center">課文</button>
+          <button type="button" onclick="filterTreasureArticles('story')" data-cat="story" class="treasure-cat-btn cute-btn bg-white hover:bg-rose-100 text-rose-900 border border-rose-200 font-black py-1.5 px-2 sm:w-24 rounded-xl text-xs sm:text-sm text-center justify-center flex items-center">成語寓言</button>
+          <button type="button" onclick="filterTreasureArticles('prose')" data-cat="prose" class="treasure-cat-btn cute-btn bg-white hover:bg-rose-100 text-rose-900 border border-rose-200 font-black py-1.5 px-2 sm:w-24 rounded-xl text-xs sm:text-sm text-center justify-center flex items-center">優美短文</button>
+          <button type="button" onclick="filterTreasureArticles('classic')" data-cat="classic" class="treasure-cat-btn cute-btn bg-white hover:bg-rose-100 text-rose-900 border border-rose-200 font-black py-1.5 px-2 sm:w-24 rounded-xl text-xs sm:text-sm text-center justify-center flex items-center">古詩經典</button>
+        </div>
+      </div>
+
+      <div id="treasureArticlesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
 
     /**
      * ==========================================
