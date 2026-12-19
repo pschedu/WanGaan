@@ -2418,273 +2418,99 @@
     }
 
     /**
+     * =========    /**
      * ==========================================
-     * 強化版 OCR 核心引擎（完整移植文字與格式辨識）
-     * 包含：影像最佳化、雲端視覺模型（保留標題/空行/清單/縮排格式）、
-     *       Sauvola 自適應二值化、多模型背景校對（含搜尋校對）、文字清理
+     * OCR 視覺文字辨析引擎（已完全套用 index 設定與字詞規範）
      * ==========================================
      */
-    const OCR_SYSTEM_INSTRUCTION = [
-      '你是一位精通香港繁體中文（HK Traditional Chinese）與小學課本、試卷及閱讀理解排版的專業 OCR 視覺辨識專家。',
-      '請嚴格逐字辨識圖片中的所有繁體中文、數字與標點符號，並精準還原原本的版面格式。',
-      '【核心辨識與格式規則】：',
-      '1. 必須鎖定香港標準繁體中文，切勿自行轉成簡體字、切勿增刪原文內容。',
-      '2. 精準保留所有段落換行、段落之間的空行、文章標題、小標題、作者欄、詩詞斷行、清單編號（如 1.、(一)、•）與縮排結構。',
-      '3. 若圖片為兩欄或直排古文，請依照正確的中文閱讀順序逐欄/逐行輸出。',
-      '4. 標點符號請使用正確的香港全形標點（，。、！？；：「」『』（）《》……——）。',
-      '5. 只輸出辨識出來的純文字，絕對不要輸出任何 Markdown 圍欄（```）、星號粗體、說明文字、前綴或結語。'
-    ].join('\n');
-
-    /**
-     * 影像送出前最佳化：限制最大邊長 1800px、補純白底色、以 JPEG 0.94 高品質輸出
-     */
-    function optimizeCanvasForVisionAPI(sourceCanvas, maxEdge = 1800, quality = 0.94) {
-      const sw = sourceCanvas.width || 1;
-      const sh = sourceCanvas.height || 1;
-      const longest = Math.max(sw, sh);
-      const scale = longest > maxEdge ? maxEdge / longest : 1;
-      const tw = Math.max(1, Math.round(sw * scale));
-      const th = Math.max(1, Math.round(sh * scale));
-
-      const outCanvas = document.createElement('canvas');
-      outCanvas.width = tw;
-      outCanvas.height = th;
-      const ctx = outCanvas.getContext('2d');
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, tw, th);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(sourceCanvas, 0, 0, tw, th);
-
-      const dataUrl = outCanvas.toDataURL('image/jpeg', quality);
-      return {
-        dataUrl,
-        base64: dataUrl.split(',')[1] || '',
-        mimeType: 'image/jpeg',
-        canvas: outCanvas
-      };
-    }
-
-    /**
-     * 辨識後文字清理：
-     * 1. 清除 Markdown 圍欄與不可見控制字元。
-     * 2. 保留原本的段落換行與單一空行。
-     * 3. 若來自本地引擎，自動修正中文字間多餘空格、半形標點轉全形，並修復常見誤判（如 0→。、1→一）。
-     */
-    function sanitizeExtractedOCRText(rawText, isLocalEngine = false) {
-      if (!rawText) return '';
-      let text = String(rawText);
-
-      // 1. 清除 Markdown 圍欄與常見無關前綴
-      text = text.replace(/```[a-zA-Z0-9_-]*\s*/g, '').replace(/```/g, '');
-      text = text.replace(/^(?:以下是辨識結果|辨識結果如下|辨識出的文字如下)[：:\s]*\n?/i, '');
-      // 2. 清除不可見控制字元（保留換行 \n 與 Tab \t）
-      text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
-      // 3. 統一換行並壓縮連續 3 個以上的空行為 2 個換行（保留段落間的空行結構）
-      text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      text = text.replace(/\n{3,}/g, '\n\n');
+    function sanitizeExtractedOCRText(rawOutput, isLocalEngine = false) {
+      if (!rawOutput || typeof rawOutput !== 'string') return '';
+      let cleaned = rawOutput
+        .replace(/^```[\w-]*\s*\n?/i, '')
+        .replace(/\n?```\s*$/i, '')
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, '')
+        .trim();
 
       if (isLocalEngine) {
-        // 移除中文字之間、或中文字與全形標點之間的多餘空格
-        text = text.replace(/([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])[ \t]+([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])/g, '$1$2');
-        text = text.replace(/([\u4e00-\u9fff])[ \t]+([\u4e00-\u9fff])/g, '$1$2');
-
-        // 常見半形標點轉全形標點（在中文語境下）
-        const punctPairs = [
-          [/([\u4e00-\u9fff]),/g, '$1，'],
-          [/,([\u4e00-\u9fff])/g, '，$1'],
-          [/([\u4e00-\u9fff])\./g, '$1。'],
-          [/([\u4e00-\u9fff])\!/g, '$1！'],
-          [/([\u4e00-\u9fff])\?/g, '$1？'],
-          [/([\u4e00-\u9fff]);/g, '$1；'],
-          [/([\u4e00-\u9fff]):/g, '$1：'],
-          [/\(([\u4e00-\u9fff])/g, '（$1'],
-          [/([\u4e00-\u9fff])\)/g, '$1）']
-        ];
-        for (const [re, rep] of punctPairs) text = text.replace(re, rep);
-
-        // 常見 OCR 數字誤判修復（0→。、1→一）
-        text = text.replace(/([\u4e00-\u9fff])0(?=\s|$|\n|[\u4e00-\u9fff])/g, '$1。');
-        text = text.replace(/([\u4e00-\u9fff])1([\u4e00-\u9fff])/g, '$1一$2');
-        text = text.replace(/(^|\n|[\u3000-\u303f\uff00-\uffef])1([\u4e00-\u9fff])/g, '$1一$2');
+        cleaned = cleaned
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])\s+([\u4e00-\u9fff\u3400-\u4dbf])/g, '$1$2')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])\s+([\u4e00-\u9fff\u3400-\u4dbf])/g, '$1$2')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])\s+([，。！？；：、（）「」])/g, '$1$2')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf]),/g, '$1，')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])\./g, '$1。')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])!/g, '$1！')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])\?/g, '$1？')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf]):/g, '$1：')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf]);/g, '$1；')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])0([\u4e00-\u9fff\u3400-\u4dbf])/g, '$1。$2')
+          .replace(/([\u4e00-\u9fff\u3400-\u4dbf])1([\u4e00-\u9fff\u3400-\u4dbf])/g, '$1一$2');
       }
-
-      // 去除每行尾端多餘半形空白，保留行首格式
-      text = text.split('\n').map(line => line.replace(/[ \t]+$/g, '')).join('\n').trim();
-      return text;
+      return cleaned;
     }
 
-    /**
-     * 離線本地 OCR 強化前處理（prepareLocalThresholdCanvas）：
-     * 縮放至最佳尺寸 → 四周加白邊 → 轉灰階 → 深色底自動反轉 → 積分圖 Sauvola 自適應二值化
-     */
-    function prepareLocalThresholdCanvas(sourceCanvas) {
-      const sw = sourceCanvas.width || 1;
-      const sh = sourceCanvas.height || 1;
-      const maxDim = 2000;
-      const minDim = 900;
-      let scale = 1;
-      const longest = Math.max(sw, sh);
-      if (longest > maxDim) scale = maxDim / longest;
-      else if (longest < minDim) scale = Math.min(2.2, minDim / longest);
-
-      const contentW = Math.max(1, Math.round(sw * scale));
-      const contentH = Math.max(1, Math.round(sh * scale));
-      const pad = 24;
-      const w = contentW + pad * 2;
-      const h = contentH + pad * 2;
-
-      const outCanvas = document.createElement('canvas');
-      outCanvas.width = w;
-      outCanvas.height = h;
-      const ctx = outCanvas.getContext('2d');
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, w, h);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(sourceCanvas, pad, pad, contentW, contentH);
-
-      const imgData = ctx.getImageData(0, 0, w, h);
-      const data = imgData.data;
-      const n = w * h;
-      const gray = new Float32Array(n);
-
-      // 1. 轉灰階並計算平均亮度
-      let sumLum = 0;
-      for (let i = 0; i < n; i++) {
-        const idx = i * 4;
-        const g = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-        gray[i] = g;
-        sumLum += g;
-      }
-      const meanLum = sumLum / Math.max(1, n);
-
-      // 2. 偵測深色底自動反轉
-      if (meanLum < 115) {
-        for (let i = 0; i < n; i++) gray[i] = 255 - gray[i];
-      }
-
-      // 3. 建立積分圖與平方積分圖，實作 Sauvola 自適應二值化
-      const stride = w + 1;
-      const integral = new Float64Array(stride * (h + 1));
-      const integralSq = new Float64Array(stride * (h + 1));
-
-      for (let y = 1; y <= h; y++) {
-        let rowSum = 0;
-        let rowSumSq = 0;
-        const rowOffset = y * stride;
-        const prevRowOffset = (y - 1) * stride;
-        const grayRowOffset = (y - 1) * w;
-        for (let x = 1; x <= w; x++) {
-          const val = gray[grayRowOffset + x - 1];
-          rowSum += val;
-          rowSumSq += val * val;
-          integral[rowOffset + x] = integral[prevRowOffset + x] + rowSum;
-          integralSq[rowOffset + x] = integralSq[prevRowOffset + x] + rowSumSq;
-        }
-      }
-
-      const radius = Math.max(9, Math.min(21, Math.round(Math.min(contentW, contentH) / 48)));
-      const k = 0.22;
-      const R = 128;
-
-      for (let y = 0; y < h; y++) {
-        const y0 = Math.max(0, y - radius);
-        const y1 = Math.min(h - 1, y + radius);
-        const iy0 = y0 * stride;
-        const iy1 = (y1 + 1) * stride;
-        const rowIdx = y * w;
-        for (let x = 0; x < w; x++) {
-          const x0 = Math.max(0, x - radius);
-          const x1 = Math.min(w - 1, x + radius);
-          const count = (x1 - x0 + 1) * (y1 - y0 + 1);
-
-          const sum = integral[iy1 + x1 + 1] - integral[iy0 + x1 + 1] - integral[iy1 + x0] + integral[iy0 + x0];
-          const sumSq = integralSq[iy1 + x1 + 1] - integralSq[iy0 + x1 + 1] - integralSq[iy1 + x0] + integralSq[iy0 + x0];
-
-          const mean = sum / count;
-          const variance = Math.max(0, sumSq / count - mean * mean);
-          const std = Math.sqrt(variance);
-
-          const threshold = mean * (1 + k * ((std / R) - 1));
-          const bin = gray[rowIdx + x] < threshold ? 0 : 255;
-
-          const pIdx = (rowIdx + x) * 4;
-          data[pIdx] = bin;
-          data[pIdx + 1] = bin;
-          data[pIdx + 2] = bin;
-          data[pIdx + 3] = 255;
-        }
-      }
-
-      ctx.putImageData(imgData, 0, 0);
-      return outCanvas;
-    }
-
-    /**
-     * 雲端視覺 AI 辨識：Gemini Vision
-     * 移除空 apiKey 的直接攔截，以便由執行環境代理自動注入金鑰
-     */
     async function callSingleGeminiVisionModel(modelName, promptText, base64Image, mimeType) {
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: promptText },
+              { inlineData: { mimeType, data: base64Image } }
+            ]
+          }
+        ],
+        generationConfig: { temperature: 0.0 },
+        systemInstruction: {
+          parts: [
+            {
+              text: '你是最高精準度的香港標準繁體中文 OCR 文字辨析專家。請 100% 逐字辨析圖片中的繁體中文、英數與標點符號，嚴格保留原本段落換行與標點，只直接輸出純文字內容，不加任何說明或 Markdown 符號。'
+            }
+          ]
+        }
+      };
+
       try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-        const res = await fetch(endpoint, {
+        const response = await fetch(apiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: OCR_SYSTEM_INSTRUCTION }] },
-            contents: [{
-              role: 'user',
-              parts: [
-                { text: promptText },
-                { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Image } }
-              ]
-            }],
-            generationConfig: {
-              temperature: 0.0,
-              maxOutputTokens: 4096
-            }
-          })
+          body: JSON.stringify(payload)
         });
-        if (!res.ok) return '';
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return sanitizeExtractedOCRText(raw, false);
+        if (!response.ok) return '';
+        const data = await response.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return sanitizeExtractedOCRText(text, false);
       } catch (e) {
         return '';
       }
     }
 
-    /**
-     * 外部 OpenAI 相容視覺介面：開啟 detail: 'high' 與 max_tokens: 4096
-     */
     async function callExternalOpenAICompatibleVision(promptText, base64Image, mimeType) {
       const cfg = loadExternalAiConfig();
       if (!cfg.key) return '';
+      const endpoint = cfg.endpoint || 'https://api.openai.com/v1/chat/completions';
+      const model = cfg.model || 'gpt-4o';
       try {
-        const res = await fetch(cfg.endpoint || 'https://api.openai.com/v1/chat/completions', {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${cfg.key}`
           },
           body: JSON.stringify({
-            model: cfg.model || 'gpt-4o',
+            model,
             temperature: 0.0,
             max_tokens: 4096,
             messages: [
-              { role: 'system', content: OCR_SYSTEM_INSTRUCTION },
+              {
+                role: 'system',
+                content: '你是香港標準繁體中文高精度視覺文字轉錄引擎，只直接輸出圖片中的純文字與標點符號，不加任何解釋或 Markdown 標記。'
+              },
               {
                 role: 'user',
                 content: [
                   { type: 'text', text: promptText },
-                  {
-                    type: 'image_url',
-                    image_url: {
-                      url: `data:${mimeType || 'image/jpeg'};base64,${base64Image}`,
-                      detail: 'high'
-                    }
-                  }
+                  { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64Image}`, detail: 'high' } }
                 ]
               }
             ]
@@ -2692,149 +2518,286 @@
         });
         if (!res.ok) return '';
         const data = await res.json();
-        const raw = data?.choices?.[0]?.message?.content || '';
-        return sanitizeExtractedOCRText(raw, false);
+        const rawOut = data?.choices?.[0]?.message?.content || '';
+        return sanitizeExtractedOCRText(rawOut, false);
       } catch (e) {
         return '';
       }
     }
 
-    /**
-     * 多模型背景校對（含搜尋校對）：結合主結果與候選稿，修正形近錯字、專有名詞與香港常用字形，嚴格保留段落換行與標點
-     */
-    async function silentBackgroundProofreadWithSearch(primaryText, candidateTexts = []) {
-      const base = (primaryText || '').trim();
-      if (!base) return '';
-      const validCands = (candidateTexts || []).filter(t => t && t.trim() && t.trim() !== base);
+    async function callExternalOpenAICompatibleTextProofread(promptText) {
+      const cfg = loadExternalAiConfig();
+      if (!cfg.key) return '';
+      const endpoint = cfg.endpoint || 'https://api.openai.com/v1/chat/completions';
+      const model = cfg.model || 'gpt-4o';
       try {
-        const proofreadPrompt = validCands.length > 0
-          ? [
-              '以下是一段圖片 OCR 辨識出的香港繁體中文「主稿」，以及來自其他辨識引擎的「參考候選稿」。',
-              '請根據上下文語意，找出並修正主稿中明顯的形近錯字、漏字、成語誤字或專有名詞誤判，統一香港常用字形。',
-              '【重要】：請嚴格保留原本的所有段落換行、空行、標題、清單編號與全形標點符號！',
-              '絕對不要加入任何解釋或 Markdown 圍欄，只輸出校對後的完整文章。\n',
-              `【主稿】\n${base}\n`,
-              ...validCands.map((c, i) => `【參考候選稿 ${i + 1}】\n${c}`)
-            ].join('\n')
-          : [
-              '以下是一段圖片 OCR 辨識出的香港繁體中文文章。',
-              '請根據上下文語意，悄悄檢查並修正明顯的形近錯字、成語誤字或專有名詞錯誤，統一香港常用字形。',
-              '【重要】：請嚴格保留原本的所有段落換行、空行、標題、清單編號與全形標點符號！',
-              '絕對不要加入任何解釋或 Markdown 圍欄，只輸出校對後的完整文章。\n',
-              `【文章】\n${base}`
-            ].join('\n');
-
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+        const res = await fetch(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${cfg.key}`
+          },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: OCR_SYSTEM_INSTRUCTION }] },
-            contents: [{ role: 'user', parts: [{ text: proofreadPrompt }] }],
-            tools: [{ google_search: {} }],
-            generationConfig: { temperature: 0.0, maxOutputTokens: 4096 }
+            model,
+            temperature: 0.0,
+            max_tokens: 4096,
+            messages: [
+              {
+                role: 'system',
+                content: '你是精通香港標準繁體中文與中華名篇典籍的校對專家，請精準修正錯別字與專有名詞誤判，保留原文段落與標點，只直接輸出校對後的純文字結果。'
+              },
+              {
+                role: 'user',
+                content: promptText
+              }
+            ]
           })
         });
-        if (!res.ok) return base;
+        if (!res.ok) return '';
         const data = await res.json();
-        const proofread = sanitizeExtractedOCRText(data?.candidates?.[0]?.content?.parts?.[0]?.text || '', false);
-        return proofread.length >= Math.max(4, Math.floor(base.length * 0.6)) ? proofread : base;
+        return sanitizeExtractedOCRText(data?.choices?.[0]?.message?.content || '', false);
       } catch (e) {
-        return base;
+        return '';
       }
     }
 
-    /**
-     * 本地 Tesseract.js 備援（套用 Sauvola 自適應二值化強化前處理與本地文字清理）
-     */
+    async function silentBackgroundProofreadWithSearch(rawText, candidateTexts = []) {
+      if (!rawText || rawText.trim().length < 2) return rawText;
+      const localFixed = applyLocalContextualFixes(normalizeHKPrimaryWords(rawText));
+
+      const altList = (candidateTexts || [])
+        .filter(t => t && t !== rawText)
+        .map((t, idx) => `【備選辨識稿 ${idx + 1}】\n${t}`)
+        .join('\n\n');
+
+      const proofreadPrompt = `請作為香港繁體中文語文與中華古典／現代文學專家，通讀以下文章並自動修正因 OCR 視覺字形相近而導致的錯別字，嚴格保留原文的段落結構、空行換行與標點符號，僅直接輸出校對後的完整純文字：\n\n【待核對文章】：\n${localFixed}${altList ? `\n\n${altList}` : ''}`;
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: proofreadPrompt }]
+          }
+        ],
+        tools: [{ "google_search": {} }],
+        generationConfig: { temperature: 0.0 }
+      };
+
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const rawModelText = parts.map(p => p.text || '').join('').trim();
+          const refined = sanitizeExtractedOCRText(rawModelText, false);
+          if (refined && refined.length >= Math.max(2, Math.floor(localFixed.length * 0.65))) {
+            return applyLocalContextualFixes(normalizeHKPrimaryWords(refined));
+          }
+        }
+      } catch (e) {}
+
+      const extRefined = await callExternalOpenAICompatibleTextProofread(proofreadPrompt);
+      if (extRefined && extRefined.length >= Math.max(2, Math.floor(localFixed.length * 0.65))) {
+        return applyLocalContextualFixes(normalizeHKPrimaryWords(extRefined));
+      }
+
+      return localFixed;
+    }
+
+    function prepareLocalThresholdCanvas(sourceCanvas, kFactor = 0.22) {
+      const scale = Math.max(1, Math.min(2.2, 1600 / Math.max(sourceCanvas.width, sourceCanvas.height)));
+      const pad = 32;
+      const w = Math.round(sourceCanvas.width * scale);
+      const h = Math.round(sourceCanvas.height * scale);
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = w + pad * 2;
+      outCanvas.height = h + pad * 2;
+      const ctx = outCanvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+      const tmp = document.createElement('canvas');
+      tmp.width = w;
+      tmp.height = h;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(sourceCanvas, 0, 0, w, h);
+
+      const imgData = tctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const gray = new Float32Array(w * h);
+      let lumSum = 0;
+
+      for (let i = 0; i < w * h; i++) {
+        const p = i * 4;
+        const l = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+        gray[i] = l;
+        lumSum += l;
+      }
+
+      if (lumSum / (w * h) < 110) {
+        for (let i = 0; i < gray.length; i++) gray[i] = 255 - gray[i];
+      }
+
+      const integral = new Float64Array((w + 1) * (h + 1));
+      const integralSq = new Float64Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0;
+        let rowSq = 0;
+        for (let x = 0; x < w; x++) {
+          const v = gray[y * w + x];
+          rowSum += v;
+          rowSq += v * v;
+          const idx = (y + 1) * (w + 1) + (x + 1);
+          integral[idx] = integral[idx - (w + 1)] + rowSum;
+          integralSq[idx] = integralSq[idx - (w + 1)] + rowSq;
+        }
+      }
+
+      const r = Math.max(12, Math.round(Math.min(w, h) * 0.025));
+      for (let y = 0; y < h; y++) {
+        const y1 = Math.max(0, y - r);
+        const y2 = Math.min(h - 1, y + r);
+        for (let x = 0; x < w; x++) {
+          const x1 = Math.max(0, x - r);
+          const x2 = Math.min(w - 1, x + r);
+          const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const a = y1 * (w + 1) + x1;
+          const b = y1 * (w + 1) + (x2 + 1);
+          const c = (y2 + 1) * (w + 1) + x1;
+          const e = (y2 + 1) * (w + 1) + (x2 + 1);
+
+          const sum = integral[e] - integral[b] - integral[c] + integral[a];
+          const sq = integralSq[e] - integralSq[b] - integralSq[c] + integralSq[a];
+          const mean = sum / count;
+          const std = Math.sqrt(Math.max(0, sq / count - mean * mean));
+          const thresh = mean * (1 + kFactor * (std / 128 - 1));
+
+          const val = gray[y * w + x] < thresh ? 0 : 255;
+          const p = (y * w + x) * 4;
+          d[p] = d[p + 1] = d[p + 2] = val;
+          d[p + 3] = 255;
+        }
+      }
+
+      tctx.putImageData(imgData, 0, 0);
+      ctx.drawImage(tmp, pad, pad);
+      return outCanvas;
+    }
+
     async function runLocalTraditionalChineseFallback(sourceCanvas, onProgress) {
       if (!window.Tesseract) return '';
       try {
-        const preCanvas = prepareLocalThresholdCanvas(sourceCanvas);
-        const res = await Tesseract.recognize(preCanvas, 'chi_tra', {
+        const c1 = prepareLocalThresholdCanvas(sourceCanvas, 0.22);
+        const res1 = await Tesseract.recognize(c1, 'chi_tra', {
           langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
           logger: (m) => {
-            if (m.status === 'recognizing text' && onProgress) {
-              onProgress(40 + Math.round((m.progress || 0) * 55));
+            if (m.status === 'recognizing text' && typeof onProgress === 'function') {
+              onProgress(45 + Math.round((m.progress || 0) * 45));
             }
           }
         });
-        return sanitizeExtractedOCRText(res?.data?.text || '', true);
+        return sanitizeExtractedOCRText(res1?.data?.text || '', true);
       } catch (e) {
         return '';
       }
     }
 
-    /**
-     * 主流程：影像最佳化 → 雙雲端模型平行辨識 → 本地 Sauvola 備援 → 多模型背景搜尋校對 → 香港標準用字與文明用語過濾
-     */
     async function runOCRRecognitionOnCanvas(targetCanvas, deepMode = false) {
       state.lastCroppedCanvas = targetCanvas;
-      const box = document.getElementById('ocrProgressBox');
-      const img = document.getElementById('ocrPreviewImg');
-      const status = document.getElementById('ocrStatusLabel');
-      const pct = document.getElementById('ocrPercentLabel');
-      const bar = document.getElementById('ocrProgressBar');
 
-      const optimized = optimizeCanvasForVisionAPI(targetCanvas, 1800, 0.94);
-      const { dataUrl, base64: b64, mimeType } = optimized;
+      const progressBox = document.getElementById('ocrProgressBox');
+      const previewImg = document.getElementById('ocrPreviewImg');
+      const statusLabel = document.getElementById('ocrStatusLabel');
+      const percentLabel = document.getElementById('ocrPercentLabel');
+      const progressBar = document.getElementById('ocrProgressBar');
+      const reopenBtn = document.getElementById('btnReopenCropper');
+      const deepBtn = document.getElementById('btnDeepRefineOcr');
 
-      box?.classList.remove('hidden');
-      if (img) img.src = dataUrl;
-      document.getElementById('btnReopenCropper')?.classList.remove('hidden');
-      document.getElementById('btnDeepRefineOcr')?.classList.remove('hidden');
-      if (status) status.textContent = deepMode ? '🔄 正在進行深度精辨...' : '🔍 張老師正在辨識圖片中的繁體字與格式...';
-      if (pct) pct.textContent = '25%';
-      if (bar) bar.style.width = '25%';
+      const previewScale = Math.min(1, 1800 / Math.max(targetCanvas.width, targetCanvas.height));
+      const prevCanvas = document.createElement('canvas');
+      prevCanvas.width = Math.max(10, Math.round(targetCanvas.width * previewScale));
+      prevCanvas.height = Math.max(10, Math.round(targetCanvas.height * previewScale));
+      const prevCtx = prevCanvas.getContext('2d');
+      prevCtx.fillStyle = '#FFFFFF';
+      prevCtx.fillRect(0, 0, prevCanvas.width, prevCanvas.height);
+      prevCtx.drawImage(targetCanvas, 0, 0, prevCanvas.width, prevCanvas.height);
 
-      const prompt = '請逐字辨識圖片中的所有香港繁體中文、數字與標點符號，精準保留所有段落換行、空行、標題與清單格式。只輸出純文字。';
-      const [geminiText, extText] = await Promise.all([
-        callSingleGeminiVisionModel(deepMode ? 'gemini-2.5-pro' : 'gemini-2.5-flash', prompt, b64, mimeType),
-        callExternalOpenAICompatibleVision(prompt, b64, mimeType)
+      const jpegDataUrl = prevCanvas.toDataURL('image/jpeg', 0.94);
+      const base64Data = jpegDataUrl.split(',')[1];
+
+      if (progressBox) progressBox.classList.remove('hidden');
+      if (previewImg) previewImg.src = jpegDataUrl;
+      if (reopenBtn) reopenBtn.classList.remove('hidden');
+      if (deepBtn) deepBtn.classList.remove('hidden');
+      if (statusLabel) {
+        statusLabel.textContent = deepMode
+          ? '🔄 正在進行多模型深度精辨...'
+          : '🔍 張老師正在多模型協同辨識圖片中的繁體字...';
+      }
+      if (percentLabel) percentLabel.textContent = '25%';
+      if (progressBar) progressBar.style.width = '25%';
+
+      const promptText = '請 100% 逐字精準辨析這張圖片中的所有香港繁體中文、英文字母、數字與標點符號。若圖片中兩段之間有空白間隔，請以空行雙換行分隔段落，只直接輸出辨析出來的純文字內容。';
+
+      const primaryModels = deepMode
+        ? ['gemini-3.1-pro-preview', 'gemini-2.5-pro']
+        : ['gemini-2.5-flash', 'gemini-3-flash-preview'];
+
+      const results = await Promise.all([
+        callSingleGeminiVisionModel(primaryModels[0], promptText, base64Data, 'image/jpeg'),
+        callSingleGeminiVisionModel(primaryModels[1], promptText, base64Data, 'image/jpeg'),
+        callExternalOpenAICompatibleVision(promptText, base64Data, 'image/jpeg')
       ]);
 
-      const cloudCandidates = [geminiText, extText].filter(Boolean);
-      let bestText = '';
-      let usedLocal = false;
+      const validResults = results.filter(Boolean).sort((a, b) => b.length - a.length);
+      let bestText = validResults[0] || '';
 
-      if (cloudCandidates.length > 0) {
-        cloudCandidates.sort((a, b) => b.length - a.length);
-        bestText = cloudCandidates[0];
-        if (pct) pct.textContent = '80%';
-        if (bar) bar.style.width = '80%';
-      } else {
-        usedLocal = true;
-        if (status) status.textContent = '🧪 正在啟用本地強化 OCR（Sauvola 自適應二值化）...';
-        bestText = await runLocalTraditionalChineseFallback(targetCanvas, (p) => {
-          if (pct) pct.textContent = `${p}%`;
-          if (bar) bar.style.width = `${p}%`;
+      if (!bestText) {
+        bestText = await runLocalTraditionalChineseFallback(targetCanvas, (pct) => {
+          if (percentLabel) percentLabel.textContent = `${pct}%`;
+          if (progressBar) progressBar.style.width = `${pct}%`;
         });
       }
 
       if (bestText) {
-        if (deepMode || cloudCandidates.length > 1 || usedLocal) {
-          if (status) status.textContent = '✨ 正在進行多模型語境校對與香港用字整理...';
-          const others = cloudCandidates.slice(1);
-          bestText = await silentBackgroundProofreadWithSearch(bestText, others);
-        }
-        if (pct) pct.textContent = '100%';
-        if (bar) bar.style.width = '100%';
-        if (status) status.textContent = '✅ 辨識完成！文字與格式已填入下方文字框';
+        const finalProofreadText = await silentBackgroundProofreadWithSearch(bestText, validResults.slice(1));
+        if (percentLabel) percentLabel.textContent = '100%';
+        if (progressBar) progressBar.style.width = '100%';
+        if (statusLabel) statusLabel.textContent = '✅ 辨識完成！文字已直接填入下方文字框';
 
-        const cleanedText = sanitizeExtractedOCRText(bestText, usedLocal);
-        const hkText = formatParagraphsWithTwoCharIndent(applyLocalContextualFixes(normalizeHKPrimaryWords(cleanedText)));
+        const hkText = formatParagraphsWithTwoCharIndent(normalizeHKPrimaryWords(finalProofreadText));
         const { cleaned, hasProfanity } = sanitizeProfanity(hkText);
         if (hasProfanity) showProfanityModal();
-        document.getElementById('textInput').value = cleaned;
-        onTextChanged();
+        const inputEl = document.getElementById('textInput');
+        if (inputEl) {
+          inputEl.value = cleaned;
+          onTextChanged();
+        }
         setInteractiveBoardMode(true);
+        if (state.appPage === 'dictation' && state.dictationActive) {
+          resetDictationToInitialUI(false);
+        }
       } else {
-        if (pct) pct.textContent = '100%';
-        if (bar) bar.style.width = '100%';
-        if (status) status.textContent = '⚠️ 未能辨識出清晰文字，請重新裁剪再試一次';
-        showToast('未能辨識出清晰文字，請確保光線充足並重新裁剪喔！');
+        if (percentLabel) percentLabel.textContent = '100%';
+        if (progressBar) progressBar.style.width = '100%';
+        if (statusLabel) statusLabel.textContent = '⚠️ 未能辨識出清晰文字，請試著重新裁剪或確保光線充足';
+        showToast('未能辨識出清晰文字，請試著點擊「重新裁剪」把文字框得更準確再試一次喔！');
       }
     }
-    function rerunDeepRefineOCR() { if (state.lastCroppedCanvas) runOCRRecognitionOnCanvas(state.lastCroppedCanvas, true); }
+
+    function rerunDeepRefineOCR() {
+      if (!state.lastCroppedCanvas) {
+        showToast('請先拍照或選擇圖片後再使用深度精辨喔！');
+        return;
+      }
+      runOCRRecognitionOnCanvas(state.lastCroppedCanvas, true);
+    }
 
     /**
      * ==========================================
