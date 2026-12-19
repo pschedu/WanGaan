@@ -1073,51 +1073,48 @@
       <span class="absolute -bottom-1 -right-1 text-xl drop-shadow pointer-events-none">🪄</span>
     </div>
   </div>
-
-  <!-- 全熒幕預覽、微調角度拉桿與四邊矩形裁剪視窗 -->
+  <!-- 拍照 / 選圖後全熒幕預覽與四邊矩形裁剪視窗 -->
   <div id="imageCropperModal" class="hidden fixed inset-0 z-50 w-screen h-[100dvh] bg-stone-950 text-white flex flex-col justify-between overflow-hidden">
-    <div class="flex items-center justify-between gap-2 px-4 py-2.5 bg-stone-900/95 border-b border-white/15 flex-shrink-0">
+    <div id="cropperTopBar" class="flex items-center justify-between gap-2 px-4 py-2.5 bg-stone-900/95 border-b border-white/15 flex-shrink-0">
       <div class="flex items-center gap-2">
         <span class="text-xl">✂️</span>
         <div>
-          <h3 class="text-sm sm:text-lg font-black text-white">全熒幕四邊裁剪與角度拉平</h3>
-          <p class="text-[11px] sm:text-xs font-bold text-amber-200">先用下方「角度微調」把課本或表格拉平，再拖曳四條邊線框選文字</p>
+          <h3 class="text-sm sm:text-lg font-black text-white">全熒幕四邊框選裁剪</h3>
+          <p class="text-[11px] sm:text-xs font-bold text-amber-200">拖曳上、下、左、右四條邊線框選文字，調整好按「確定」</p>
         </div>
       </div>
-      <button type="button" onclick="closeImageCropperModal()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white font-black flex items-center justify-center flex-shrink-0">✕</button>
+      <button type="button" onclick="closeImageCropperModal()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white font-black flex items-center justify-center flex-shrink-0">
+        ✕
+      </button>
     </div>
+
     <div id="cropCanvasWrapper" class="relative flex-1 min-h-0 w-full bg-black flex items-center justify-center overflow-hidden select-none touch-none p-2">
       <canvas id="cropInteractiveCanvas" class="cursor-crosshair block"></canvas>
-      <div id="cropAngleFloatingBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-amber-500/95 text-stone-950 text-xs sm:text-sm font-black px-3.5 py-1 rounded-full shadow-lg pointer-events-none">
-        📐 水平校正：0.0°
-      </div>
       <div id="cropDimensionBadge" class="absolute bottom-2 right-3 bg-stone-900/85 text-amber-200 text-[11px] font-black px-2.5 py-1 rounded-lg border border-white/20 pointer-events-none">
         裁剪範圍已就緒
       </div>
     </div>
-    <div class="px-3 py-2.5 sm:px-5 sm:py-3 bg-stone-900/95 border-t border-white/15 flex flex-col gap-2.5 flex-shrink-0">
-      <div class="bg-stone-800/90 border border-white/15 rounded-2xl px-3.5 py-2 flex items-center gap-3">
-        <span class="text-xs sm:text-sm font-black text-amber-300 whitespace-nowrap">📐 角度微調</span>
-        <span class="text-[11px] font-bold text-stone-400">-15°</span>
-        <input type="range" id="cropFineAngleSlider" min="-15" max="15" step="0.5" value="0" oninput="onFineAngleSliderChange(this.value)" onpointerdown="setFineAngleActive(true)" onpointerup="setFineAngleActive(false)" onpointercancel="setFineAngleActive(false)" class="angle-slider flex-1" />
-        <span class="text-[11px] font-bold text-stone-400">+15°</span>
-        <span id="cropFineAngleValue" class="text-xs sm:text-sm font-black text-white bg-stone-950/80 border border-amber-400/50 rounded-lg px-2 py-0.5 min-w-[56px] text-center">0.0°</span>
-        <button type="button" onclick="resetFineAngle()" class="bg-white/15 hover:bg-white/25 text-amber-200 border border-amber-300/40 font-black px-2.5 py-1 rounded-lg text-[11px]">歸零</button>
-      </div>
+
+    <div id="cropperBottomBar" class="px-3 py-2.5 sm:px-5 sm:py-3 bg-stone-900/95 border-t border-white/15 flex flex-col gap-2 flex-shrink-0">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="rotateCropSource(-90)" class="cute-btn bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold px-2.5 py-1.5 rounded-xl text-xs">↺ 左轉</button>
-          <button type="button" onclick="rotateCropSource(90)" class="cute-btn bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold px-2.5 py-1.5 rounded-xl text-xs">↻ 右轉</button>
-          <button type="button" onclick="resetCropBoxToFull(0.02)" class="cute-btn bg-white/15 hover:bg-white/25 text-amber-200 border border-amber-300/40 font-bold px-2.5 py-1.5 rounded-xl text-xs">⛶ 全選</button>
+          <button type="button" onclick="rotateCropSource(-90)" class="cute-btn bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold px-2.5 py-1.5 rounded-xl text-xs flex items-center gap-1">
+            <span>↺</span>
+            <span>左轉</span>
+          </button>
+          <button type="button" onclick="rotateCropSource(90)" class="cute-btn bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold px-2.5 py-1.5 rounded-xl text-xs flex items-center gap-1">
+            <span>↻</span>
+            <span>右轉</span>
+          </button>
+          <button type="button" onclick="resetCropBoxToFull(0.02)" class="cute-btn bg-white/15 hover:bg-white/25 text-amber-200 border border-amber-300/40 font-bold px-2.5 py-1.5 rounded-xl text-xs">
+            ⛶ 全選
+          </button>
         </div>
-        <button type="button" onclick="skipCropAndRunFullOCR()" class="cute-btn bg-stone-700 hover:bg-stone-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs">直接辨識整張原圖</button>
+        <button type="button" onclick="skipCropAndRunFullOCR()" class="cute-btn bg-stone-700 hover:bg-stone-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs">
+          直接辨識整張原圖
+        </button>
       </div>
-      <button type="button" onclick="confirmCropAndRunOCR()" class="cute-btn w-full bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white font-black py-3 rounded-2xl text-base sm:text-lg flex items-center justify-center gap-2 shadow-lg">
-        <span>✅</span><span>確定</span>
-      </button>
-    </div>
-  </div>
-
+  
   <!-- 回到頂端懸浮按鈕 -->
   <button type="button" id="back-to-top-btn" onclick="scrollToTopSmooth()" aria-label="回到頂端" title="回到頂端" class="cute-btn w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white border-2 border-white shadow-xl flex items-center justify-center text-lg font-black">
     ⬆️
