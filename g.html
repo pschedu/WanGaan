@@ -710,29 +710,32 @@
           </div>
         </div>
 
-        <!-- OCR 圖片辨識狀態列 -->
-        <div id="ocrProgressBox" class="hidden mb-4 bg-rose-50 border-2 border-rose-200 rounded-2xl p-4">
-          <div class="flex flex-col sm:flex-row items-center gap-4">
-            <img id="ocrPreviewImg" src="" alt="預覽圖片" class="w-24 h-24 object-cover rounded-xl border-2 border-rose-300 shadow-sm bg-white flex-shrink-0" />
-            <div class="flex-1 w-full">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <span id="ocrStatusLabel" class="font-black text-rose-800 text-sm sm:text-base">正在辨識文字...</span>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" id="btnReopenCropper" onclick="reopenImageCropper()" class="hidden cute-btn bg-white hover:bg-rose-100 text-rose-800 border-2 border-rose-300 font-black px-3 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-xs">
-                    <span>✂️</span><span>重新裁剪</span>
-                  </button>
-                  <button type="button" id="btnDeepRefineOcr" onclick="rerunDeepRefineOCR()" class="hidden cute-btn bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-300 font-black px-3 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-xs">
-                    <span>🔄</span><span>深度精辨</span>
-                  </button>
-                  <span id="ocrPercentLabel" class="font-black text-rose-600 text-base sm:text-lg min-w-[44px] text-right">0%</span>
-                </div>
-              </div>
-              <div class="w-full h-4 bg-white rounded-full overflow-hidden border-2 border-rose-300 p-0.5">
-                <div id="ocrProgressBar" class="h-full bg-gradient-to-r from-rose-400 to-amber-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+            <!-- OCR 圖片辨析狀態與重新裁剪列 -->
+      <div id="ocrProgressBox" class="hidden mb-4 bg-rose-50 border-2 border-rose-200 rounded-2xl p-4">
+        <div class="flex flex-col sm:flex-row items-center gap-4">
+          <img id="ocrPreviewImg" src="" alt="預覽圖片" class="w-24 h-24 object-cover rounded-xl border-2 border-rose-300 shadow-sm bg-white flex-shrink-0" />
+          <div class="flex-1 w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <span id="ocrStatusLabel" class="font-black text-rose-800 text-base sm:text-lg">🔍 張老師正在仔細辨識圖片中的繁體字...</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btnReopenCropper" onclick="reopenImageCropper()" class="hidden cute-btn bg-white hover:bg-rose-100 text-rose-800 border-2 border-rose-300 font-black px-3 py-1 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-xs">
+                  <span>✂️</span>
+                  <span>重新裁剪</span>
+                </button>
+                <button type="button" id="btnDeepRefineOcr" onclick="rerunDeepRefineOCR()" class="hidden cute-btn bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-300 font-black px-3 py-1 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-xs">
+                  <span>🔄</span>
+                  <span>深度精辨</span>
+                </button>
+                <span id="ocrPercentLabel" class="font-black text-rose-600 text-lg">0%</span>
               </div>
             </div>
+            <div class="w-full h-4 bg-white rounded-full overflow-hidden border-2 border-rose-300 p-0.5">
+              <div id="ocrProgressBar" class="h-full bg-gradient-to-r from-rose-400 to-amber-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p class="text-xs sm:text-sm text-rose-700 font-bold mt-1.5">辨析結果已直接填入下方文字框，若遇到潦草手寫或複雜表格可按「深度精辨」喔！</p>
           </div>
         </div>
+      </div>
 
         <!-- 文字輸入框、互動點字高亮面板與默書遮蓋層 -->
         <div class="relative">
